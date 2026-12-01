@@ -1,0 +1,547 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
+
+import '../models/chat.dart';
+import '../models/chat_member.dart';
+import '../models/message.dart';
+import '../models/message_removal.dart';
+import '../models/presence.dart';
+import '../models/user.dart';
+import 'session.dart';
+import 'utils.dart';
+
+class ApiException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  const ApiException(this.message, [this.statusCode]);
+
+  @override
+  String toString() => message;
+}
+
+/// Загружаемый файл: байты, имя и MIME-тип.
+class UploadData {
+  final Uint8List bytes;
+  final String filename;
+  final String mimeType;
+
+  const UploadData({
+    required this.bytes,
+    required this.filename,
+    required this.mimeType,
+  });
+
+  int get size => bytes.length;
+}
+
+String guessMimeType(String filename) {
+  final lower = filename.toLowerCase();
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.bmp')) return 'image/bmp';
+  return 'image/jpeg';
+}
+
+/// HTTP-клиент к тому же FastAPI, что и веб-версия.
+class ApiClient {
+  final Session session;
+  final http.Client _client = http.Client();
+
+  /// Вызывается, когда сервер ответил 401 на запрос с токеном.
+  void Function()? onUnauthorized;
+
+  ApiClient(this.session);
+
+  String absoluteUrl(String path) {
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return path;
+    }
+    return '${session.baseUrl}$path';
+  }
+
+  String? mediaUrl(String? path) {
+    if (path == null || path.isEmpty) return null;
+    return absoluteUrl(path);
+  }
+
+  Map<String, String> _headers({bool auth = true}) {
+    final headers = <String, String>{'Accept': 'application/json'};
+    final token = session.token;
+    if (auth && token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
+    }
+    return headers;
+  }
+
+  Future<dynamic> _requestJson(
+    String method,
+    String path, {
+    Map<String, dynamic>? body,
+    bool auth = true,
+    Duration timeout = const Duration(seconds: 25),
+  }) async {
+    try {
+      final request = http.Request(method, Uri.parse(absoluteUrl(path)));
+      request.headers.addAll(_headers(auth: auth));
+      if (body != null) {
+        request.headers['Content-Type'] = 'application/json; charset=utf-8';
+        request.body = jsonEncode(body);
+      }
+      final streamed = await _client.send(request).timeout(timeout);
+      final bytes = await streamed.stream.toBytes();
+      return _decode(streamed.statusCode, bytes, auth: auth);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('Сервер не ответил. Проверьте соединение.');
+    } catch (_) {
+      throw const ApiException(
+        'Не удалось подключиться к серверу. Проверьте адрес и интернет.',
+      );
+    }
+  }
+
+  Future<dynamic> _requestMultipart(
+    String method,
+    String path, {
+    Map<String, String> fields = const {},
+    UploadData? file,
+    bool auth = true,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    try {
+      final request = http.MultipartRequest(method, Uri.parse(absoluteUrl(path)));
+      request.headers.addAll(_headers(auth: auth));
+      request.fields.addAll(fields);
+      if (file != null) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'file',
+            file.bytes,
+            filename: file.filename,
+            contentType: MediaType.parse(file.mimeType),
+          ),
+        );
+      }
+      final streamed = await _client.send(request).timeout(timeout);
+      final bytes = await streamed.stream.toBytes();
+      return _decode(streamed.statusCode, bytes, auth: auth);
+    } on ApiException {
+      rethrow;
+    } on TimeoutException {
+      throw const ApiException('Сервер не ответил. Проверьте соединение.');
+    } catch (_) {
+      throw const ApiException(
+        'Не удалось отправить файл. Проверьте соединение и размер файла.',
+      );
+    }
+  }
+
+  dynamic _decode(int status, List<int> bytes, {bool auth = true}) {
+    final raw = utf8.decode(bytes, allowMalformed: true).trim();
+    dynamic data;
+    if (raw.isNotEmpty) {
+      try {
+        data = jsonDecode(raw);
+      } catch (_) {
+        data = null;
+      }
+    }
+
+    if (status >= 200 && status < 300) return data;
+
+    if (status == 401 && auth) {
+      onUnauthorized?.call();
+    }
+
+    var message = 'Ошибка сервера ($status)';
+    if (data is Map) {
+      final detail = data['detail'];
+      if (detail is String && detail.isNotEmpty) {
+        message = detail;
+      } else if (detail is List && detail.isNotEmpty) {
+        message = 'Проверьте введённые данные';
+      } else if (detail != null) {
+        message = detail.toString();
+      }
+    }
+    throw ApiException(_localize(message), status);
+  }
+
+  /// Сервер отвечает техническими терминами — показываем их по-русски.
+  String _localize(String message) {
+    return message
+        .replaceAll('Этот username уже занят', 'Это имя пользователя уже занято')
+        .replaceAll(
+          'Неверный username или пароль',
+          'Неверное имя пользователя или пароль',
+        )
+        .replaceAll(
+          'Пользователь с таким username не найден',
+          'Пользователь с таким именем пользователя не найден',
+        )
+        .replaceAll('Введите username', 'Введите имя пользователя')
+        .replaceAll(
+          'Пишите username без символа @',
+          'Пишите имя пользователя без символа @',
+        )
+        .replaceAll(
+          'Username не может быть длиннее',
+          'Имя пользователя не может быть длиннее',
+        )
+        .replaceAll('Username: только', 'Имя пользователя: только')
+        .replaceAll('Введите nickname', 'Введите имя')
+        .replaceAll('Пишите nickname без символа @', 'Пишите имя без символа @')
+        .replaceAll('Nickname не может быть длиннее', 'Имя не может быть длиннее')
+        .replaceAll('Nickname: только', 'Имя: только');
+  }
+
+  // ==========================================
+  // Аккаунт
+  // ==========================================
+
+  Future<User> register(String username, String password) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/register',
+      body: {'username': username, 'password': password},
+      auth: false,
+    );
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Map<String, dynamic>> login(String username, String password) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/login',
+      body: {'username': username, 'password': password},
+      auth: false,
+    );
+    return Map<String, dynamic>.from(data as Map);
+  }
+
+  Future<User> getMe() async {
+    final data = await _requestJson('GET', '/api/me');
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<User> updateMe(Map<String, dynamic> changes) async {
+    final data = await _requestJson('PATCH', '/api/me', body: changes);
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<User> getUser(int userId) async {
+    final data = await _requestJson('GET', '/api/users/$userId');
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<User>> searchUsers(String query) async {
+    final suffix = query.trim().isEmpty
+        ? ''
+        : '?q=${Uri.encodeQueryComponent(query.trim())}';
+    final data = await _requestJson('GET', '/api/users$suffix');
+    return _list(data).map(User.fromJson).toList();
+  }
+
+  Future<User> uploadAvatar(UploadData file) async {
+    final data = await _requestMultipart(
+      'POST',
+      '/api/accounts/avatar',
+      file: file,
+    );
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<String> uploadWallpaper(UploadData file) async {
+    final data = await _requestMultipart(
+      'POST',
+      '/api/accounts/wallpaper',
+      file: file,
+    );
+    final map = Map<String, dynamic>.from(data as Map);
+    return map['url'] as String? ?? '';
+  }
+
+  Future<void> deleteAccount(String password, String phrase) async {
+    await _requestJson(
+      'POST',
+      '/api/account/delete',
+      body: {'password': password, 'confirmation_phrase': phrase},
+    );
+  }
+
+  // ==========================================
+  // Контакты
+  // ==========================================
+
+  Future<List<User>> getContacts() async {
+    final data = await _requestJson('GET', '/api/contacts');
+    return _list(data).map(User.fromJson).toList();
+  }
+
+  Future<User> addContact(String username) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/contacts',
+      body: {'username': username},
+    );
+    return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  // ==========================================
+  // Чаты
+  // ==========================================
+
+  Future<List<Chat>> getChats() async {
+    final data = await _requestJson('GET', '/api/chats');
+    final map = Map<String, dynamic>.from(data as Map);
+    return _list(map['chats']).map(Chat.fromJson).toList();
+  }
+
+  Future<PresenceSnapshot> getPresence() async {
+    final data = await _requestJson('GET', '/api/presence');
+    final map = Map<String, dynamic>.from(data as Map);
+    final online = <int>{};
+    final rawOnline = map['online'];
+    if (rawOnline is List) {
+      for (final value in rawOnline) {
+        final id = value is num ? value.toInt() : int.tryParse('$value');
+        if (id != null) online.add(id);
+      }
+    }
+    final lastSeen = <int, DateTime?>{};
+    final rawLastSeen = map['last_seen'];
+    if (rawLastSeen is Map) {
+      rawLastSeen.forEach((key, value) {
+        final id = key is num ? key.toInt() : int.tryParse('$key');
+        if (id != null) lastSeen[id] = parseServerDate(value);
+      });
+    }
+    return PresenceSnapshot(online: online, lastSeen: lastSeen);
+  }
+
+  Future<Chat> createChat(String username) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/chats',
+      body: {'username': username},
+    );
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Chat> createGroup(String name, List<int> userIds) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/chats/group',
+      body: {'name': name, 'user_ids': userIds},
+    );
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Chat> createChannel(String name) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/chats/channels',
+      body: {'name': name},
+    );
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<Chat>> getChannels({String query = ''}) async {
+    final suffix = query.trim().isEmpty
+        ? ''
+        : '?query=${Uri.encodeQueryComponent(query.trim())}';
+    final data = await _requestJson('GET', '/api/chats/channels$suffix');
+    final map = Map<String, dynamic>.from(data as Map);
+    return _list(map['channels']).map(Chat.fromJson).toList();
+  }
+
+  Future<Chat> getChannel(int chatId) async {
+    final data = await _requestJson('GET', '/api/chats/channels/$chatId');
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Chat> subscribeChannel(int chatId) async {
+    final data = await _requestJson('POST', '/api/chats/$chatId/subscribe');
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Chat> unsubscribeChannel(int chatId) async {
+    final data = await _requestJson('DELETE', '/api/chats/$chatId/subscribe');
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<ChatMember>> getChatMembers(int chatId) async {
+    final data = await _requestJson('GET', '/api/chats/$chatId/members');
+    return _list(data).map(ChatMember.fromJson).toList();
+  }
+
+  Future<ChatMember> addChatMember(int chatId, int userId) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/chats/$chatId/members',
+      body: {'user_id': userId},
+    );
+    return ChatMember.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<void> removeChatMember(int chatId, int userId) async {
+    await _requestJson('DELETE', '/api/chats/$chatId/members/$userId');
+  }
+
+  Future<Chat> updateChat(
+    int chatId, {
+    String? name,
+    UploadData? file,
+  }) async {
+    final fields = <String, String>{};
+    if (name != null) fields['name'] = name;
+    final data = await _requestMultipart(
+      'PATCH',
+      '/api/chats/$chatId',
+      fields: fields,
+      file: file,
+    );
+    return Chat.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  // ==========================================
+  // Сообщения
+  // ==========================================
+
+  Future<List<Message>> getMessages(
+    int chatId, {
+    int limit = 50,
+    int? beforeId,
+  }) async {
+    var suffix = '?limit=$limit';
+    if (beforeId != null) suffix += '&before_id=$beforeId';
+    final data = await _requestJson('GET', '/api/messages/$chatId$suffix');
+    return _list(data).map(Message.fromJson).toList();
+  }
+
+  Future<Message> sendMessage(
+    int chatId,
+    String text, {
+    int? replyToId,
+  }) async {
+    final body = <String, dynamic>{'chat_id': chatId, 'text': text};
+    if (replyToId != null) body['reply_to_id'] = replyToId;
+    final data = await _requestJson('POST', '/api/messages', body: body);
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Message> uploadImage(
+    int chatId,
+    UploadData file, {
+    String? caption,
+    int? replyToId,
+  }) async {
+    final fields = <String, String>{'chat_id': '$chatId'};
+    if (caption != null && caption.trim().isNotEmpty) {
+      fields['caption'] = caption.trim();
+    }
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart(
+      'POST',
+      '/api/messages/upload',
+      fields: fields,
+      file: file,
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Message> editMessage(
+    int messageId,
+    String text, {
+    UploadData? file,
+  }) async {
+    final data = await _requestMultipart(
+      'PATCH',
+      '/api/messages/$messageId',
+      fields: {'text': text},
+      file: file,
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<MessageRemoval> deleteMessage(int messageId) async {
+    final data = await _requestJson('DELETE', '/api/messages/$messageId');
+    return MessageRemoval.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<MessageRemoval>> deleteMessages(List<int> messageIds) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/messages/batch-delete',
+      body: {'message_ids': messageIds},
+    );
+    return _list(data).map(MessageRemoval.fromJson).toList();
+  }
+
+  Future<List<Message>> forwardMessages(
+    List<int> messageIds,
+    List<int> chatIds, {
+    bool keepReply = false,
+  }) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/messages/forward',
+      body: {
+        'message_ids': messageIds,
+        'chat_ids': chatIds,
+        'keep_reply': keepReply,
+      },
+    );
+    return _list(data).map(Message.fromJson).toList();
+  }
+
+  Future<int> viewMessage(int messageId) async {
+    final data = await _requestJson('POST', '/api/messages/$messageId/view');
+    final map = Map<String, dynamic>.from(data as Map);
+    return (map['views_count'] as num?)?.toInt() ?? 0;
+  }
+
+  Future<void> markDelivered(int chatId, int messageId) async {
+    await _requestJson(
+      'POST',
+      '/api/chats/$chatId/delivered',
+      body: {'message_id': messageId},
+    );
+  }
+
+  Future<void> markRead(int chatId, int messageId) async {
+    await _requestJson(
+      'POST',
+      '/api/chats/$chatId/read',
+      body: {'message_id': messageId},
+    );
+  }
+
+  Future<bool> ping() async {
+    try {
+      final data = await _requestJson('GET', '/api/health', auth: false);
+      return data is Map && data['status'] == 'ok';
+    } catch (_) {
+      return false;
+    }
+  }
+
+  List<Map<String, dynamic>> _list(dynamic data) {
+    if (data is List) {
+      return data
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+    }
+    return const [];
+  }
+
+  void dispose() => _client.close();
+}

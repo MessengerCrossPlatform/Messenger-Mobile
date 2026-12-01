@@ -1,0 +1,304 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/api_client.dart';
+import '../../core/session.dart';
+import '../../core/theme.dart';
+import '../../core/utils.dart';
+import '../../models/user.dart';
+import '../../widgets/app_avatar.dart';
+
+class EditProfileScreen extends StatefulWidget {
+  final User user;
+
+  const EditProfileScreen({super.key, required this.user});
+
+  @override
+  State<EditProfileScreen> createState() => _EditProfileScreenState();
+}
+
+class _EditProfileScreenState extends State<EditProfileScreen> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  late final TextEditingController _username;
+  late final TextEditingController _nickname;
+  late final TextEditingController _bio;
+
+  DateTime? _birthDate;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _username = TextEditingController(text: widget.user.usernameWithoutAt);
+    _nickname = TextEditingController(text: widget.user.nickname);
+    _bio = TextEditingController(text: widget.user.bio ?? '');
+    _birthDate = widget.user.birthDate;
+  }
+
+  @override
+  void dispose() {
+    _username.dispose();
+    _nickname.dispose();
+    _bio.dispose();
+    super.dispose();
+  }
+
+  String _dateToApi(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  Future<void> _pickBirthDate() async {
+    final now = DateTime.now();
+    final initial = _birthDate ?? DateTime(now.year - 18, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial.isAfter(now) ? now : initial,
+      firstDate: DateTime(1900),
+      lastDate: now,
+      helpText: 'Дата рождения',
+      cancelText: 'Отмена',
+      confirmText: 'Готово',
+    );
+    if (picked == null || !mounted) return;
+    setState(() => _birthDate = picked);
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    FocusScope.of(context).unfocus();
+    if (_formKey.currentState?.validate() != true) return;
+
+    final bio = _bio.text.trim();
+    if (bio.length > 150) {
+      setState(() => _error = 'О себе не может быть длиннее 150 символов');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final api = context.read<ApiClient>();
+    final session = context.read<Session>();
+
+    try {
+      final updated = await api.updateMe({
+        'username': _username.text.trim(),
+        'nickname': _nickname.text.trim(),
+        'bio': bio,
+        'birth_date': _birthDate == null ? null : _dateToApi(_birthDate!),
+      });
+      await session.setIdentity(
+        username: updated.username,
+        nickname: updated.nickname,
+      );
+      await session.setAvatar(updated.avatarUrl);
+      if (!mounted) return;
+      Navigator.of(context).pop(true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = error.message;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Не удалось сохранить профиль';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final subtle = AppTheme.subtleText(context);
+    final scheme = Theme.of(context).colorScheme;
+    final api = context.read<ApiClient>();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Редактировать профиль'),
+        actions: [
+          TextButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Сохранить'),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
+      body: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          children: [
+            Center(
+              child: AppAvatar(
+                name: _nickname.text.trim().isEmpty
+                    ? widget.user.nickname
+                    : _nickname.text.trim(),
+                imageUrl: api.mediaUrl(widget.user.avatarUrl),
+                size: 92,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Center(
+              child: Text(
+                'Аватар меняется в настройках профиля',
+                style: TextStyle(fontSize: 11.5, color: subtle),
+              ),
+            ),
+            const SizedBox(height: 22),
+            Text(
+              'Имя пользователя',
+              style: TextStyle(fontSize: 12.5, color: subtle),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _username,
+              enabled: !_saving,
+              autocorrect: false,
+              maxLength: 30,
+              decoration: const InputDecoration(
+                prefixText: '@',
+                hintText: 'username',
+                counterText: '',
+                prefixIcon: Icon(Icons.alternate_email_rounded),
+              ),
+              validator: (value) => validateUsername(value),
+            ),
+            const SizedBox(height: 16),
+            Text('Имя', style: TextStyle(fontSize: 12.5, color: subtle)),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _nickname,
+              enabled: !_saving,
+              maxLength: 30,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Как вас называть',
+                counterText: '',
+                prefixIcon: Icon(Icons.person_outline_rounded),
+              ),
+              validator: (value) => validateNickname(value),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Text('О себе', style: TextStyle(fontSize: 12.5, color: subtle)),
+                const Spacer(),
+                Text(
+                  '${_bio.text.length}/150',
+                  style: TextStyle(fontSize: 11, color: subtle),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _bio,
+              enabled: !_saving,
+              maxLines: 4,
+              maxLength: 150,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Пара слов о себе',
+                counterText: '',
+                alignLabelWithHint: true,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text('Дата рождения', style: TextStyle(fontSize: 12.5, color: subtle)),
+            const SizedBox(height: 6),
+            InkWell(
+              onTap: _saving ? null : _pickBirthDate,
+              borderRadius: BorderRadius.circular(14),
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+                decoration: BoxDecoration(
+                  color: AppTheme.inputFill(context),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.cake_outlined, size: 20, color: subtle),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _birthDate == null
+                            ? 'Не указана'
+                            : formatBirthDate(_birthDate!),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          color: _birthDate == null ? subtle : null,
+                        ),
+                      ),
+                    ),
+                    if (_birthDate != null)
+                      IconButton(
+                        visualDensity: VisualDensity.compact,
+                        tooltip: 'Убрать дату',
+                        onPressed: _saving
+                            ? null
+                            : () => setState(() => _birthDate = null),
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      )
+                    else
+                      Icon(Icons.chevron_right_rounded, color: subtle),
+                  ],
+                ),
+              ),
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: 16),
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: scheme.error.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Text(
+                  _error!,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    height: 1.35,
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: _saving
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Сохранить изменения'),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Имя пользователя можно менять — вход по паролю останется прежним.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 11.5, height: 1.4, color: subtle),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

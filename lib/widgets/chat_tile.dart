@@ -1,0 +1,137 @@
+import 'package:flutter/material.dart';
+
+import '../core/theme.dart';
+import '../core/utils.dart';
+import '../models/chat.dart';
+import 'app_avatar.dart';
+
+class ChatTile extends StatelessWidget {
+  final Chat chat;
+  final bool online;
+  final VoidCallback onTap;
+
+  const ChatTile({
+    super.key,
+    required this.chat,
+    required this.online,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final subtle = AppTheme.subtleText(context);
+    final hasUnread = chat.unreadCount > 0;
+    final preview = chat.lastMessage ?? 'Нет сообщений';
+    final time = formatChatTime(chat.lastMessageAt);
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            AppAvatar(
+              name: chat.title,
+              imageUrl: chat.avatarUrl,
+              size: 54,
+              online: online,
+              showOnline: chat.isPrivate && chat.peerId != null,
+              isFavorites: chat.isFavorites,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      if (chat.isChannel) ...[
+                        Icon(Icons.campaign_outlined, size: 16, color: subtle),
+                        const SizedBox(width: 4),
+                      ],
+                      Expanded(
+                        child: Text(
+                          chat.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      if (time.isNotEmpty) ...[
+                        const SizedBox(width: 8),
+                        Text(
+                          time,
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            color: hasUnread ? scheme.primary : subtle,
+                            fontWeight: hasUnread
+                                ? FontWeight.w600
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          preview,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13.5,
+                            color: hasUnread
+                                ? (AppTheme.isDark(context)
+                                    ? const Color(0xFFC9CEDA)
+                                    : const Color(0xFF444A58))
+                                : subtle,
+                            fontWeight: hasUnread
+                                ? FontWeight.w500
+                                : FontWeight.w400,
+                          ),
+                        ),
+                      ),
+                      if (hasUnread) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          constraints: const BoxConstraints(minWidth: 21),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 6,
+                            vertical: 2.5,
+                          ),
+                          decoration: BoxDecoration(
+                            color: scheme.primary,
+                            borderRadius: BorderRadius.circular(11),
+                          ),
+                          child: Text(
+                            chat.unreadCount > 99
+                                ? '99+'
+                                : '${chat.unreadCount}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              height: 1.2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
