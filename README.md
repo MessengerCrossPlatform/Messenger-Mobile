@@ -39,7 +39,7 @@ flutter run            # выбрать устройство/симулятор
 
 - `messenger.apk` — Android, установить напрямую.
 - `messenger.ipa` + `source.json` — iOS через SideStore/AltStore
-  (источник: `https://raw.githubusercontent.com/andreyvol2005/Messenger-Mobile/main/source.json`).
+  (источник: `https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/source.json`).
 
 Приложение само проверяет обновления Android по `pubspec.yaml`
 и файлу `messenger.apk` в ветке `main`.
@@ -122,7 +122,7 @@ Backend сам получает OAuth2-токен сервисного акка�
 
 1. Поднимите версию в `pubspec.yaml` (`version: 1.1.0+3`).
 2. Запустите `./sync-repo.sh` — он соберёт APK/IPA, обновит `source.json`
-   и запушит всё в `andreyvol2005/Messenger-Mobile`.
+   и запушит всё в `MessengerCrossPlatform/Messenger-Mobile`.
 3. Установленные приложения увидят новую версию и предложат «Обновить».
 
 ## Проверки

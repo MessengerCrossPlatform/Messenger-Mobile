@@ -14,7 +14,7 @@ import 'package:path_provider/path_provider.dart';
 /// pubspec.yaml, кладёт свежий messenger.apk и source.json. Приложение читает
 /// pubspec.yaml с raw.githubusercontent.com и сравнивает версию со своей.
 class UpdateService extends ChangeNotifier {
-  static const String repository = 'andreyvol2005/Messenger-Mobile';
+  static const String repository = 'MessengerCrossPlatform/Messenger-Mobile';
   static const String branch = 'main';
   static const String _rawBase =
       'https://raw.githubusercontent.com/$repository/$branch';
