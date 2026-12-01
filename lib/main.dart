@@ -4,8 +4,10 @@ import 'package:provider/provider.dart';
 import 'app.dart';
 import 'core/api_client.dart';
 import 'core/app_state.dart';
+import 'core/push_service.dart';
 import 'core/realtime.dart';
 import 'core/session.dart';
+import 'core/update_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -15,6 +17,8 @@ Future<void> main() async {
 
   final api = ApiClient(session);
   final realtime = RealtimeClient(session);
+  final updateService = UpdateService();
+  final pushService = PushService(session: session, api: api);
 
   runApp(
     MultiProvider(
@@ -22,6 +26,8 @@ Future<void> main() async {
         ChangeNotifierProvider<Session>.value(value: session),
         Provider<ApiClient>.value(value: api),
         Provider<RealtimeClient>.value(value: realtime),
+        ChangeNotifierProvider<UpdateService>.value(value: updateService),
+        ChangeNotifierProvider<PushService>.value(value: pushService),
         ChangeNotifierProvider<AppState>(
           create: (_) => AppState(
             session: session,

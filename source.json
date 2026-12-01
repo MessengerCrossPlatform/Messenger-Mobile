@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.0.0",
-      "versionDate": "2026-12-01T05:39:50Z",
-      "versionDescription": "Обновление Messenger 1.0.0 (build 1).",
+      "version": "1.1.0",
+      "versionDate": "2026-12-01T13:20:55Z",
+      "versionDescription": "Обновление Messenger 1.1.0 (build 2).",
       "downloadURL": "https://raw.githubusercontent.com/andreyvol2005/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 8003942,
+      "size": 8701801,
       "iconURL": "https://raw.githubusercontent.com/andreyvol2005/Messenger-Mobile/main/icon.png"
     }
   ]

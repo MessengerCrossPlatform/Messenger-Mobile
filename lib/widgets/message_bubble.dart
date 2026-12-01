@@ -35,20 +35,22 @@ class MessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final style = AppTheme.styleOf(context);
     final dark = AppTheme.isDark(context);
-    final bubbleColor = isMine ? scheme.primary : AppTheme.bubbleOther(context);
+    final bubbleColor = isMine ? style.bubbleMine : style.bubbleOther;
     final textColor =
-        isMine ? Colors.white : AppTheme.bubbleOtherText(context);
+        isMine ? style.bubbleMineText : style.bubbleOtherText;
     final secondaryColor = isMine
-        ? Colors.white.withValues(alpha: 0.70)
+        ? textColor.withValues(alpha: 0.70)
         : AppTheme.subtleText(context);
     final maxWidth = MediaQuery.sizeOf(context).width * 0.78;
 
+    final radiusValue = style.bubbleRadius;
     final radius = BorderRadius.only(
-      topLeft: const Radius.circular(18),
-      topRight: const Radius.circular(18),
-      bottomLeft: Radius.circular(isMine ? 18 : 5),
-      bottomRight: Radius.circular(isMine ? 5 : 18),
+      topLeft: Radius.circular(radiusValue),
+      topRight: Radius.circular(radiusValue),
+      bottomLeft: Radius.circular(isMine ? radiusValue : radiusValue * 0.3),
+      bottomRight: Radius.circular(isMine ? radiusValue * 0.3 : radiusValue),
     );
 
     final hasImage = message.hasImage && !message.isDeleted;
@@ -63,7 +65,7 @@ class MessageBubble extends StatelessWidget {
         : (dark
             ? Colors.white.withValues(alpha: 0.06)
             : Colors.black.withValues(alpha: 0.04));
-    final quoteAccent = isMine ? Colors.white70 : scheme.primary;
+    final quoteAccent = isMine ? textColor.withValues(alpha: 0.7) : scheme.primary;
 
     return Padding(
       padding: EdgeInsets.fromLTRB(
@@ -101,22 +103,29 @@ class MessageBubble extends StatelessWidget {
                     border: selected
                         ? Border.all(
                             color: isMine
-                                ? Colors.white
+                                ? textColor
                                 : scheme.primary,
                             width: 2,
                           )
-                        : null,
-                    boxShadow: isMine
-                        ? null
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: dark ? 0.16 : 0.05,
-                              ),
-                              blurRadius: 10,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                        : (style.bubbleBorderWidth > 0
+                            ? Border.all(
+                                color: style.bubbleBorder ?? style.divider,
+                                width: style.bubbleBorderWidth,
+                              )
+                            : null),
+                    boxShadow: style.bubbleShadow.isNotEmpty
+                        ? style.bubbleShadow
+                        : (isMine
+                            ? null
+                            : [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: dark ? 0.16 : 0.05,
+                                  ),
+                                  blurRadius: 10,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]),
                   ),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -145,7 +154,7 @@ class MessageBubble extends StatelessWidget {
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: isMine
-                                    ? Colors.white.withValues(alpha: 0.85)
+                                    ? textColor.withValues(alpha: 0.85)
                                     : scheme.primary,
                               ),
                             ),
@@ -221,7 +230,7 @@ class MessageBubble extends StatelessWidget {
                                     fontSize: 12.5,
                                     height: 1.3,
                                     color: isMine
-                                        ? Colors.white.withValues(alpha: 0.86)
+                                        ? textColor.withValues(alpha: 0.86)
                                         : textColor.withValues(alpha: 0.82),
                                   ),
                                 ),
@@ -398,7 +407,7 @@ class _MessageImage extends StatelessWidget {
           ),
         );
       },
-      errorBuilder: (_, __, ___) => Container(
+      errorBuilder: (_, _, _) => Container(
         width: width,
         height: 160,
         color: placeholderColor,

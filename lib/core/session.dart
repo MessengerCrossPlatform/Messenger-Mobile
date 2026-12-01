@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'designs.dart';
 
 /// Сессия: адрес сервера, JWT и данные пользователя.
 ///
 /// Всё хранится в SharedPreferences и переживает перезапуск приложения.
-/// Тема и обои — клиентские настройки, они не сбрасываются при выходе.
+/// Тема, дизайн, масштаб и обои — клиентские настройки, они не сбрасываются
+/// при выходе из аккаунта.
 class Session extends ChangeNotifier {
   static const String defaultBaseUrl = 'http://92.63.97.79:8000';
 
@@ -16,6 +21,11 @@ class Session extends ChangeNotifier {
   static const String _kAvatar = 'messenger_avatar';
   static const String _kTheme = 'messenger_theme';
   static const String _kWallpaper = 'messenger_wallpaper';
+  static const String _kDesign = 'messenger_design';
+  static const String _kDesignOptions = 'messenger_design_options';
+  static const String _kScale = 'messenger_ui_scale';
+  static const String _kCompactChats = 'messenger_compact_chats';
+  static const String _kNotificationsEnabled = 'messenger_notifications';
 
   SharedPreferences? _prefs;
 
@@ -27,6 +37,12 @@ class Session extends ChangeNotifier {
   String? _avatarUrl;
   String _theme = 'dark';
   String? _wallpaperUrl;
+  String _design = 'classic';
+  Map<String, Map<String, dynamic>> _designOptions =
+      <String, Map<String, dynamic>>{};
+  int _uiScalePercent = 100;
+  bool _compactChats = false;
+  bool _notificationsEnabled = true;
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
@@ -36,6 +52,23 @@ class Session extends ChangeNotifier {
   String? get avatarUrl => _avatarUrl;
   String get theme => _theme;
   String? get wallpaperUrl => _wallpaperUrl;
+  String get designId => _design;
+  DesignSpec get design => designById(_design);
+  int get uiScalePercent => _uiScalePercent;
+  double get uiScale => _uiScalePercent / 100;
+  bool get compactChats => _compactChats;
+  bool get notificationsEnabled => _notificationsEnabled;
+
+  Map<String, dynamic> optionsFor(String designId) {
+    final saved = _designOptions[designId];
+    if (saved == null) return <String, dynamic>{};
+    return Map<String, dynamic>.from(saved);
+  }
+
+  Map<String, dynamic> get currentDesignOptions => optionsFor(_design);
+
+  bool hasCustomOptions(String designId) =>
+      (_designOptions[designId] ?? const {}).isNotEmpty;
 
   bool get isLoggedIn => _token != null && _userId != null;
   bool get isLightTheme => _theme == 'light';
@@ -56,6 +89,29 @@ class Session extends ChangeNotifier {
     _avatarUrl = _emptyToNull(prefs.getString(_kAvatar));
     _theme = prefs.getString(_kTheme) == 'light' ? 'light' : 'dark';
     _wallpaperUrl = _emptyToNull(prefs.getString(_kWallpaper));
+    _design = designById(prefs.getString(_kDesign) ?? 'classic').id;
+    _designOptions = _decodeDesignOptions(prefs.getString(_kDesignOptions));
+    _uiScalePercent =
+        (prefs.getInt(_kScale) ?? 100).clamp(85, 150).toInt();
+    _compactChats = prefs.getBool(_kCompactChats) ?? false;
+    _notificationsEnabled = prefs.getBool(_kNotificationsEnabled) ?? true;
+  }
+
+  static Map<String, Map<String, dynamic>> _decodeDesignOptions(String? raw) {
+    if (raw == null || raw.isEmpty) return <String, Map<String, dynamic>>{};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return <String, Map<String, dynamic>>{};
+      final result = <String, Map<String, dynamic>>{};
+      decoded.forEach((key, value) {
+        if (value is Map) {
+          result[key.toString()] = Map<String, dynamic>.from(value);
+        }
+      });
+      return result;
+    } catch (_) {
+      return <String, Map<String, dynamic>>{};
+    }
   }
 
   static String _normalizeBaseUrl(String raw) {
@@ -145,6 +201,53 @@ class Session extends ChangeNotifier {
     } else {
       await _prefs?.setString(_kWallpaper, _wallpaperUrl!);
     }
+    notifyListeners();
+  }
+
+  Future<void> setDesign(String designId) async {
+    _design = designById(designId).id;
+    await _prefs?.setString(_kDesign, _design);
+    notifyListeners();
+  }
+
+  Future<void> setDesignOption(
+    String designId,
+    String key,
+    dynamic value,
+  ) async {
+    final id = designById(designId).id;
+    final options = Map<String, dynamic>.from(_designOptions[id] ?? const {});
+    options[key] = value;
+    _designOptions[id] = options;
+    await _saveDesignOptions();
+    notifyListeners();
+  }
+
+  Future<void> resetDesignOptions(String designId) async {
+    _designOptions.remove(designById(designId).id);
+    await _saveDesignOptions();
+    notifyListeners();
+  }
+
+  Future<void> _saveDesignOptions() async {
+    await _prefs?.setString(_kDesignOptions, jsonEncode(_designOptions));
+  }
+
+  Future<void> setUiScale(int percent) async {
+    _uiScalePercent = percent.clamp(85, 150).toInt();
+    await _prefs?.setInt(_kScale, _uiScalePercent);
+    notifyListeners();
+  }
+
+  Future<void> setCompactChats(bool value) async {
+    _compactChats = value;
+    await _prefs?.setBool(_kCompactChats, value);
+    notifyListeners();
+  }
+
+  Future<void> setNotificationsEnabled(bool value) async {
+    _notificationsEnabled = value;
+    await _prefs?.setBool(_kNotificationsEnabled, value);
     notifyListeners();
   }
 

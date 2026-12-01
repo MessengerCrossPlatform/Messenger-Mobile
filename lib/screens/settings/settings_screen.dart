@@ -4,15 +4,20 @@ import 'package:provider/provider.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/image_picker_helper.dart';
+import '../../core/push_service.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
+import '../../core/update_service.dart';
 import '../../core/utils.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
+import 'chat_settings_screen.dart';
 import 'delete_account_screen.dart';
+import 'design_settings_screen.dart';
 import 'edit_profile_screen.dart';
+import 'scale_settings_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -25,17 +30,20 @@ class SettingsScreenState extends State<SettingsScreen> {
   User? _me;
   bool _loading = true;
   bool _uploadingAvatar = false;
-  bool _uploadingWallpaper = false;
-  bool _savingTheme = false;
   String? _error;
 
   Session get _session => context.read<Session>();
   ApiClient get _api => context.read<ApiClient>();
+  UpdateService get _update => context.read<UpdateService>();
+  PushService get _push => context.read<PushService>();
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => refresh());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _update.loadLocalVersion();
+      refresh();
+    });
   }
 
   Future<void> refresh() async {
@@ -87,52 +95,6 @@ class SettingsScreenState extends State<SettingsScreen> {
       setState(() => _uploadingAvatar = false);
       showAppSnack(context, error.message, error: true);
     }
-  }
-
-  Future<void> _uploadWallpaper() async {
-    if (_uploadingWallpaper) return;
-    try {
-      final file = await pickImageForUpload(
-        maxBytes: 10 * 1024 * 1024,
-        maxWidth: 3000,
-        quality: 90,
-      );
-      if (file == null || !mounted) return;
-
-      setState(() => _uploadingWallpaper = true);
-      final url = await _api.uploadWallpaper(file);
-      await _session.setWallpaper(url);
-      if (!mounted) return;
-      setState(() => _uploadingWallpaper = false);
-      showAppSnack(context, 'Обои обновлены');
-    } on ImagePickException catch (error) {
-      if (!mounted) return;
-      setState(() => _uploadingWallpaper = false);
-      showAppSnack(context, error.message, error: true);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _uploadingWallpaper = false);
-      showAppSnack(context, error.message, error: true);
-    }
-  }
-
-  Future<void> _removeWallpaper() async {
-    await _session.setWallpaper(null);
-    if (!mounted) return;
-    showAppSnack(context, 'Обои убраны');
-  }
-
-  Future<void> _setTheme(String theme) async {
-    if (_savingTheme || _session.theme == theme) return;
-    setState(() => _savingTheme = true);
-    await _session.setTheme(theme);
-    try {
-      await _api.updateMe({'theme': theme});
-    } catch (_) {
-      // Тема уже применена локально; сервер догонит при следующем сохранении.
-    }
-    if (!mounted) return;
-    setState(() => _savingTheme = false);
   }
 
   Future<void> _editServer() async {
@@ -205,6 +167,13 @@ class SettingsScreenState extends State<SettingsScreen> {
     await refresh();
   }
 
+  Future<void> _openDesign() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const DesignSettingsScreen()),
+    );
+    if (mounted) setState(() {});
+  }
+
   Future<void> _logout() async {
     final ok = await confirmAction(
       context,
@@ -214,6 +183,7 @@ class SettingsScreenState extends State<SettingsScreen> {
       destructive: true,
     );
     if (!ok || !mounted) return;
+    await _push.unregisterCurrent();
     await _session.clear();
   }
 
@@ -225,16 +195,73 @@ class SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
+  Future<void> _toggleNotifications(bool value) async {
+    if (!PushService.configured) {
+      await _showPushSetup();
+      return;
+    }
+    await _session.setNotificationsEnabled(value);
+    await _push.syncRegistration();
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  Future<void> _showPushSetup() async {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Push-уведомления'),
+        content: Text(
+          _push.setupHint,
+          style: const TextStyle(fontSize: 13, height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Понятно'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _checkUpdates() async {
+    final update = _update;
+    await update.check(force: true);
+    if (!mounted) return;
+    if (update.available) {
+      showAppSnack(
+        context,
+        'Доступна версия ${update.remoteVersionText}',
+      );
+    } else if (update.error != null) {
+      showAppSnack(context, update.error!, error: true);
+    } else {
+      showAppSnack(context, 'У вас последняя версия');
+    }
+  }
+
+  Future<void> _installUpdate() async {
+    final update = _update;
+    await update.downloadAndInstall();
+    if (!mounted) return;
+    final error = update.error;
+    if (error != null) {
+      showAppSnack(context, error, error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
+    final update = context.watch<UpdateService>();
+    final push = context.watch<PushService>();
     final me = _me;
     final name = me?.nickname ?? session.nickname;
     final username = me?.usernameWithoutAt ?? session.username;
     final avatar = me?.avatarUrl ?? session.avatarUrl;
-    final wallpaper = _api.mediaUrl(session.wallpaperUrl);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки')),
@@ -309,17 +336,17 @@ class SettingsScreenState extends State<SettingsScreen> {
                               ),
                             ),
                             child: _uploadingAvatar
-                                ? const Padding(
-                                    padding: EdgeInsets.all(7),
+                                ? Padding(
+                                    padding: const EdgeInsets.all(7),
                                     child: CircularProgressIndicator(
                                       strokeWidth: 2,
-                                      color: Colors.white,
+                                      color: scheme.onPrimary,
                                     ),
                                   )
-                                : const Icon(
+                                : Icon(
                                     Icons.photo_camera_rounded,
                                     size: 15,
-                                    color: Colors.white,
+                                    color: scheme.onPrimary,
                                   ),
                           ),
                         ),
@@ -368,11 +395,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 22),
             const _SectionTitle('Профиль'),
             const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard(context),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            _SettingsCard(
               child: Column(
                 children: [
                   _ValueRow(
@@ -408,144 +431,195 @@ class SettingsScreenState extends State<SettingsScreen> {
               ),
             ),
             const SizedBox(height: 22),
-            const _SectionTitle('Настройки чатов'),
+            const _SectionTitle('Оформление'),
             const SizedBox(height: 6),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard(context),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            _SettingsCard(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Тема интерфейса',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Применяется сразу ко всем экранам.',
-                    style: TextStyle(fontSize: 12, color: subtle),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _ThemeOption(
-                          label: 'Светлая',
-                          icon: Icons.light_mode_rounded,
-                          selected: session.isLightTheme,
-                          onTap: () => _setTheme('light'),
-                        ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.palette_outlined,
+                      color: scheme.primary,
+                    ),
+                    title: const Text(
+                      'Дизайн',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: _ThemeOption(
-                          label: 'Тёмная',
-                          icon: Icons.dark_mode_rounded,
-                          selected: session.isLightTheme == false,
-                          onTap: () => _setTheme('dark'),
-                        ),
+                    ),
+                    subtitle: Text(
+                      session.design.name,
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _openDesign,
+                  ),
+                  const ThinDivider(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.chat_bubble_outline_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: const Text(
+                      'Настройки чатов',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
+                    ),
+                    subtitle: Text(
+                      'Тема, обои и компактный список',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ChatSettingsScreen(),
+                      ),
+                    ),
+                  ),
+                  const ThinDivider(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.zoom_out_map_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: const Text(
+                      'Масштаб',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      '${session.uiScalePercent}%',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => const ScaleSettingsScreen(),
+                      ),
+                    ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard(context),
-                borderRadius: BorderRadius.circular(16),
+            const SizedBox(height: 22),
+            const _SectionTitle('Уведомления'),
+            const SizedBox(height: 6),
+            _SettingsCard(
+              child: ListTile(
+                leading: Icon(
+                  Icons.notifications_active_outlined,
+                  color: scheme.primary,
+                ),
+                title: const Text(
+                  'Push-уведомления',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  push.statusText,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: push.error == null ? subtle : scheme.error,
+                  ),
+                ),
+                trailing: Switch(
+                  value: PushService.configured &&
+                      session.notificationsEnabled,
+                  onChanged: _toggleNotifications,
+                ),
+                onTap: PushService.configured
+                    ? null
+                    : _showPushSetup,
               ),
+            ),
+            const SizedBox(height: 22),
+            const _SectionTitle('Обновления'),
+            const SizedBox(height: 6),
+            _SettingsCard(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Обои чата',
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    'Фон области сообщений. Файл хранится на сервере.',
-                    style: TextStyle(fontSize: 12, color: subtle),
-                  ),
-                  const SizedBox(height: 12),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: AspectRatio(
-                      aspectRatio: 16 / 9,
-                      child: wallpaper == null
-                          ? Container(
-                              color: AppTheme.inputFill(context),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Обои не выбраны',
-                                style: TextStyle(fontSize: 12.5, color: subtle),
-                              ),
-                            )
-                          : Image.network(
-                              wallpaper,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => Container(
-                                color: AppTheme.inputFill(context),
-                                alignment: Alignment.center,
-                                child: Text(
-                                  'Не удалось загрузить обои',
-                                  style:
-                                      TextStyle(fontSize: 12.5, color: subtle),
-                                ),
-                              ),
-                            ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.phone_android_rounded,
+                      color: scheme.primary,
                     ),
+                    title: const Text(
+                      'Версия приложения',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      update.supported
+                          ? '${update.localVersionText} · проверка через GitHub'
+                          : '${update.localVersionText} · только для Android',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: update.supported
+                        ? TextButton(
+                            onPressed:
+                                update.checking ? null : _checkUpdates,
+                            child: update.checking
+                                ? const SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  )
+                                : const Text('Проверить'),
+                          )
+                        : null,
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.tonalIcon(
-                          onPressed:
-                              _uploadingWallpaper ? null : _uploadWallpaper,
-                          icon: _uploadingWallpaper
-                              ? const SizedBox(
-                                  width: 17,
-                                  height: 17,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
-                                )
-                              : const Icon(Icons.wallpaper_rounded, size: 19),
-                          label: const Text('Загрузить'),
+                  if (update.supported && update.available) ...[
+                    const ThinDivider(),
+                    ListTile(
+                      leading: Icon(
+                        Icons.system_update_rounded,
+                        color: scheme.primary,
+                      ),
+                      title: Text(
+                        'Доступна версия ${update.remoteVersionText}',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
                         ),
                       ),
-                      if (wallpaper != null) ...[
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: _removeWallpaper,
-                            icon: const Icon(
-                              Icons.delete_outline_rounded,
-                              size: 18,
+                      subtitle: Text(
+                        update.downloading
+                            ? 'Скачиваем… ${(update.progress * 100).round()}%'
+                            : 'Кнопка «Обновить» также появляется внизу экрана',
+                        style: TextStyle(fontSize: 12, color: subtle),
+                      ),
+                      trailing: update.downloading
+                          ? const SizedBox(
+                              width: 20,
+                              height: 20,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : FilledButton(
+                              onPressed: _installUpdate,
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(0, 38),
+                                padding:
+                                    const EdgeInsets.symmetric(horizontal: 14),
+                              ),
+                              child: const Text('Обновить'),
                             ),
-                            label: const Text('Убрать'),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                  ],
                 ],
               ),
             ),
             const SizedBox(height: 22),
             const _SectionTitle('Сервер'),
             const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard(context),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            _SettingsCard(
               child: Column(
                 children: [
                   ListTile(
@@ -570,8 +644,10 @@ class SettingsScreenState extends State<SettingsScreen> {
                   ),
                   const ThinDivider(),
                   ListTile(
-                    leading:
-                        Icon(Icons.wifi_tethering_rounded, color: scheme.primary),
+                    leading: Icon(
+                      Icons.wifi_tethering_rounded,
+                      color: scheme.primary,
+                    ),
                     title: const Text(
                       'Проверить соединение',
                       style: TextStyle(
@@ -592,11 +668,7 @@ class SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 22),
             const _SectionTitle('Аккаунт'),
             const SizedBox(height: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceCard(context),
-                borderRadius: BorderRadius.circular(16),
-              ),
+            _SettingsCard(
               child: Column(
                 children: [
                   ListTile(
@@ -663,6 +735,23 @@ class _SectionTitle extends StatelessWidget {
   }
 }
 
+class _SettingsCard extends StatelessWidget {
+  final Widget child;
+
+  const _SettingsCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.surfaceCard(context),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: child,
+    );
+  }
+}
+
 class _ValueRow extends StatelessWidget {
   final IconData icon;
   final String label;
@@ -703,66 +792,6 @@ class _ValueRow extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _ThemeOption extends StatelessWidget {
-  final String label;
-  final IconData icon;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _ThemeOption({
-    required this.label,
-    required this.icon,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: selected
-              ? scheme.primary.withValues(alpha: 0.14)
-              : AppTheme.inputFill(context),
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: selected
-                ? scheme.primary
-                : (AppTheme.isDark(context)
-                    ? Colors.white.withValues(alpha: 0.07)
-                    : const Color(0xFFE4E7EF)),
-            width: selected ? 1.6 : 1,
-          ),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              icon,
-              size: 18,
-              color: selected ? scheme.primary : AppTheme.subtleText(context),
-            ),
-            const SizedBox(width: 7),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13.5,
-                fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color:
-                    selected ? scheme.primary : AppTheme.subtleText(context),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

@@ -91,7 +91,7 @@ class AppAvatar extends StatelessWidget {
                 imageUrl!,
                 fit: BoxFit.cover,
                 gaplessPlayback: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
               ),
           ],
         ),

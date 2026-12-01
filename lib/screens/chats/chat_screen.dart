@@ -15,6 +15,7 @@ import '../../models/chat.dart';
 import '../../models/message.dart';
 import '../../models/message_removal.dart';
 import '../../widgets/app_avatar.dart';
+import '../../widgets/chat_background.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/message_bubble.dart';
 import '../viewer/image_viewer_screen.dart';
@@ -339,7 +340,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     final wasNearBottom = _isNearBottom;
     setState(() {
-      _messages.add(message);
+      _addMessage(message);
       _removeTyping(message.senderId);
     });
 
@@ -443,6 +444,18 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   // Отправка
   // ==========================================
 
+  /// Добавляет сообщение, только если его ещё нет.
+  ///
+  /// Сервер присылает копию своего сообщения по WebSocket, и она может
+  /// прийти раньше HTTP-ответа. Без этой проверки сообщение показывалось
+  /// дважды.
+  bool _addMessage(Message message) {
+    if (message.id == 0) return false;
+    if (_messages.any((item) => item.id == message.id)) return false;
+    _messages.add(message);
+    return true;
+  }
+
   void _onInputChanged(String value) {
     final enabled = value.trim().isNotEmpty || (_editing?.hasImage ?? false);
     if (enabled != _sendEnabled) {
@@ -479,7 +492,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _rt.markSeen(message.id);
         if (!mounted) return;
         setState(() {
-          _messages.add(message);
+          _addMessage(message);
           _replyingTo = null;
           _input.clear();
           _sendEnabled = false;
@@ -526,7 +539,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _rt.markSeen(message.id);
         if (!mounted) return;
         setState(() {
-          _messages.add(message);
+          _addMessage(message);
           _replyingTo = null;
           _input.clear();
           _sendEnabled = false;
@@ -1231,23 +1244,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Widget _buildMessagesArea(String? wallpaper) {
     final list = _buildMessageList();
+    final style = AppTheme.styleOf(context);
     if (wallpaper == null) {
-      return ColoredBox(color: AppTheme.chatBackground(context), child: list);
+      return ChatBackground(style: style, child: list);
     }
     final dark = AppTheme.isDark(context);
+    final tint = style.chatTint > 0 ? style.chatTint : 0.55;
     return Stack(
       fit: StackFit.expand,
       children: [
         Image.network(
           wallpaper,
           fit: BoxFit.cover,
-          errorBuilder: (_, __, ___) => ColoredBox(
-            color: AppTheme.chatBackground(context),
+          errorBuilder: (_, _, _) => ColoredBox(
+            color: style.chatBackground,
           ),
         ),
         ColoredBox(
           color: dark
-              ? Colors.black.withValues(alpha: 0.55)
+              ? Colors.black.withValues(alpha: tint)
               : Colors.white.withValues(alpha: 0.55),
         ),
         Positioned.fill(child: list),
@@ -1385,11 +1400,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       decoration: BoxDecoration(
         color: AppTheme.surfaceCard(context),
         border: Border(
-          top: BorderSide(
-            color: AppTheme.isDark(context)
-                ? Colors.white.withValues(alpha: 0.06)
-                : const Color(0xFFE4E7EF),
-          ),
+          top: BorderSide(color: AppTheme.styleOf(context).divider),
         ),
       ),
       child: SafeArea(
@@ -1463,11 +1474,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       decoration: BoxDecoration(
         color: AppTheme.surfaceCard(context),
         border: Border(
-          top: BorderSide(
-            color: AppTheme.isDark(context)
-                ? Colors.white.withValues(alpha: 0.06)
-                : const Color(0xFFE4E7EF),
-          ),
+          top: BorderSide(color: AppTheme.styleOf(context).divider),
         ),
       ),
       child: SafeArea(
@@ -1531,7 +1538,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           : _buildChatAppBar(appState),
       body: Column(
         children: [
-          if (banner != null) banner,
+          ?banner,
           Expanded(child: _buildMessagesArea(wallpaper)),
           if (!_selectionMode) _buildComposer(),
         ],
@@ -1619,16 +1626,16 @@ class _DateSeparator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = AppTheme.isDark(context);
+    final style = AppTheme.styleOf(context);
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Center(
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           decoration: BoxDecoration(
-            color: dark
+            color: style.isDark
                 ? Colors.white.withValues(alpha: 0.07)
-                : Colors.white.withValues(alpha: 0.85),
+                : style.surface.withValues(alpha: 0.85),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(

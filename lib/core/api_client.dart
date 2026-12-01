@@ -277,6 +277,32 @@ class ApiClient {
   }
 
   // ==========================================
+  // Push-уведомления
+  // ==========================================
+
+  Future<void> registerPushDevice(
+    String token, {
+    required String platform,
+  }) async {
+    await _requestJson(
+      'POST',
+      '/api/push/devices',
+      body: {
+        'token': token,
+        'platform': platform,
+      },
+    );
+  }
+
+  Future<void> unregisterPushDevice(String token) async {
+    await _requestJson(
+      'DELETE',
+      '/api/push/devices',
+      body: {'token': token},
+    );
+  }
+
+  // ==========================================
   // Контакты
   // ==========================================
 

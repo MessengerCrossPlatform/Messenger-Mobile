@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../core/api_client.dart';
+import '../core/session.dart';
 import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/chat.dart';
@@ -21,6 +24,8 @@ class ChatTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
+    final compact = context.watch<Session>().compactChats;
+    final api = context.read<ApiClient>();
     final hasUnread = chat.unreadCount > 0;
     final preview = chat.lastMessage ?? 'Нет сообщений';
     final time = formatChatTime(chat.lastMessageAt);
@@ -29,13 +34,18 @@ class ChatTile extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: 12,
+          vertical: compact ? 5 : 9,
+        ),
         child: Row(
           children: [
             AppAvatar(
               name: chat.title,
-              imageUrl: chat.avatarUrl,
-              size: 54,
+              // Сервер хранит относительный путь /uploads/... — без этого
+              // Image.network не мог загрузить аватар в списке чатов.
+              imageUrl: api.mediaUrl(chat.avatarUrl),
+              size: compact ? 44 : 54,
               online: online,
               showOnline: chat.isPrivate && chat.peerId != null,
               isFavorites: chat.isFavorites,
@@ -115,8 +125,8 @@ class ChatTile extends StatelessWidget {
                                 ? '99+'
                                 : '${chat.unreadCount}',
                             textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: scheme.onPrimary,
                               fontSize: 11,
                               fontWeight: FontWeight.w700,
                               height: 1.2,

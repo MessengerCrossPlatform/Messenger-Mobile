@@ -570,7 +570,7 @@ class _SectionTitle extends StatelessWidget {
             style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
           ),
           const Spacer(),
-          if (trailing != null) trailing!,
+          if (trailing != null) ?trailing,
         ],
       ),
     );
