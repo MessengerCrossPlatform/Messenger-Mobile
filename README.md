@@ -46,8 +46,8 @@ flutter run            # выбрать устройство/симулятор
 
 ## Настройка push-уведомлений
 
-Push работают через Firebase Cloud Messaging. Без настройки приложение
-запускается и работает как обычно, просто уведомлений не будет.
+Push-уведомления работают через Firebase Cloud Messaging. Без настройки
+приложение запускается и работает как обычно, просто уведомлений не будет.
 
 ### 1. Firebase-проект
 
@@ -87,15 +87,8 @@ flutter build ios --release --dart-define-from-file=firebase.json
 
 ### 3. Сервер
 
-На сервере (там же, где FastAPI):
-
-```bash
-pip install -r backend/requirements.txt
-# примените миграцию
-.venv/bin/python backend/migrate.py
-```
-
-Задайте переменные окружения перед запуском backend:
+На сервере (там же, где FastAPI) задайте переменные окружения перед
+запуском backend:
 
 ```bash
 export FIREBASE_SERVICE_ACCOUNT_JSON=/path/to/service-account.json
@@ -107,12 +100,38 @@ export FIREBASE_PROJECT_ID=messenger-xxxxx   # необязательно
 Backend сам получает OAuth2-токен сервисного аккаунта и отправляет
 уведомления на `/api/push/devices` зарегистрированные устройства.
 
+В репозитории `Messenger-Web` деплой уже настроен: GitHub Actions берёт
+JSON из секрета `FIREBASE_SERVICE_ACCOUNT_JSON`, кладёт его в
+`/root/firebase-service-account.json` и через systemd drop-in передаёт
+путь сервису. Секрет задаётся один раз:
+
+```bash
+gh secret set FIREBASE_SERVICE_ACCOUNT_JSON \
+  --repo MessengerCrossPlatform/Messenger-Web \
+  < service-account.json
+```
+
 ### 4. iOS
 
-Для iOS нужен Apple Developer аккаунт: включите Push Notifications
-в Xcode (Runner → Signing & Capabilities), загрузите APNs-ключ в Firebase
-(Project settings → Cloud Messaging) и соберите приложение с подписью.
-Сборка `--no-codesign` для SideStore push не поддерживает.
+В проекте уже включена capability Push Notifications и добавлен
+`ios/Runner/Runner.entitlements` с `aps-environment`. Но текущая сборка
+подписана бесплатной Personal Team (`S3W2T7VSP8`): в таком профиле нет
+`aps-environment`, поэтому iOS push не работают. Кроме того, IPA для
+SideStore собирается с `--no-codesign`, а push требует подписи.
+
+Для iOS нужен платный Apple Developer аккаунт: выберите его Team в Xcode,
+убедитесь, что в профиле появился `aps-environment`, загрузите APNs-ключ
+в Firebase (Project settings → Cloud Messaging) и соберите приложение
+с подписью.
+
+### 5. Проверка
+
+1. Соберите и установите APK:
+   `flutter build apk --release --dart-define-from-file=firebase.json`.
+2. Войдите в аккаунт — приложение запросит разрешение на уведомления
+   и отправит FCM-токен на сервер. Статус виден в настройках.
+3. Отправьте сообщение с другого аккаунта: уведомление должно появиться
+   в шторке Android.
 
 Версии `firebase_core` и `firebase_messaging` закреплены в `pubspec.yaml`:
 ветки 5.x/17.x требуют Firebase iOS SDK 13.2 и Xcode 26.2+, а текущая
