@@ -120,7 +120,7 @@ Backend сам получает OAuth2-токен сервисного акка�
 
 ## Обновление версии
 
-1. Поднимите версию в `pubspec.yaml` (`version: 1.1.0+3`).
+1. Поднимите версию в `pubspec.yaml` (`version: 1.1.1+4`).
 2. Запустите `./sync-repo.sh` — он соберёт APK/IPA, обновит `source.json`
    и запушит всё в `MessengerCrossPlatform/Messenger-Mobile`.
 3. Установленные приложения увидят новую версию и предложат «Обновить».
