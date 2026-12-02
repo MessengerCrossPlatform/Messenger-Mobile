@@ -6,7 +6,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/empty_state.dart';
 
-/// Удаление аккаунта: пароль и точная контрольная фраза.
+/// Удаление аккаунта: подтверждение паролем.
 ///
 /// Сервер помечает аккаунт удалённым и инвалидирует токен, поэтому после
 /// успеха сессия очищается и приложение возвращается ко входу.
@@ -18,10 +18,7 @@ class DeleteAccountScreen extends StatefulWidget {
 }
 
 class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
-  static const String _confirmPhrase = 'УДАЛИТЬ АККАУНТ';
-
   final TextEditingController _password = TextEditingController();
-  final TextEditingController _phrase = TextEditingController();
 
   bool _busy = false;
   bool _obscure = true;
@@ -30,7 +27,6 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
   @override
   void dispose() {
     _password.dispose();
-    _phrase.dispose();
     super.dispose();
   }
 
@@ -39,13 +35,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     FocusScope.of(context).unfocus();
 
     final password = _password.text;
-    final phrase = _phrase.text.trim();
     if (password.isEmpty) {
       setState(() => _error = 'Введите пароль');
-      return;
-    }
-    if (phrase != _confirmPhrase) {
-      setState(() => _error = 'Напишите ровно: $_confirmPhrase');
       return;
     }
 
@@ -68,7 +59,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     final session = context.read<Session>();
 
     try {
-      await api.deleteAccount(password, phrase);
+      await api.deleteAccount(password);
       await session.clear();
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
@@ -153,7 +144,8 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             controller: _password,
             enabled: !_busy,
             obscureText: _obscure,
-            textInputAction: TextInputAction.next,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _submit(),
             decoration: InputDecoration(
               hintText: 'Текущий пароль',
               prefixIcon: const Icon(Icons.lock_outline_rounded),
@@ -168,28 +160,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
             ),
           ),
           const SizedBox(height: 18),
-          Text(
-            'Контрольная фраза',
-            style: TextStyle(fontSize: 12.5, color: subtle),
-          ),
-          const SizedBox(height: 6),
-          TextField(
-            controller: _phrase,
-            enabled: !_busy,
-            autocorrect: false,
-            textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(
-              hintText: _confirmPhrase,
-              prefixIcon: Icon(Icons.text_fields_rounded),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Напишите ровно: $_confirmPhrase',
-            style: TextStyle(fontSize: 11.5, color: subtle),
-          ),
           if (_error != null) ...[
-            const SizedBox(height: 16),
             Container(
               padding: const EdgeInsets.all(11),
               decoration: BoxDecoration(

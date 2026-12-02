@@ -268,11 +268,11 @@ class ApiClient {
     return map['url'] as String? ?? '';
   }
 
-  Future<void> deleteAccount(String password, String phrase) async {
+  Future<void> deleteAccount(String password) async {
     await _requestJson(
       'POST',
       '/api/account/delete',
-      body: {'password': password, 'confirmation_phrase': phrase},
+      body: {'password': password},
     );
   }
 

@@ -2,12 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
-import '../../core/app_state.dart';
 import '../../core/image_picker_helper.dart';
 import '../../core/push_service.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
-import '../../core/update_service.dart';
 import '../../core/utils.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
@@ -34,14 +32,12 @@ class SettingsScreenState extends State<SettingsScreen> {
 
   Session get _session => context.read<Session>();
   ApiClient get _api => context.read<ApiClient>();
-  UpdateService get _update => context.read<UpdateService>();
   PushService get _push => context.read<PushService>();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _update.loadLocalVersion();
       refresh();
     });
   }
@@ -97,66 +93,6 @@ class SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _editServer() async {
-    final controller = TextEditingController(text: _session.baseUrl);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Адрес сервера'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          autocorrect: false,
-          decoration: const InputDecoration(
-            hintText: 'http://92.63.97.79:8000',
-            prefixIcon: Icon(Icons.dns_outlined),
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Сохранить'),
-          ),
-        ],
-      ),
-    );
-    controller.dispose();
-    if (result == null || !mounted) return;
-
-    final value = result.trim();
-    if (value.isEmpty) return;
-    final normalized =
-        value.startsWith('http://') || value.startsWith('https://')
-            ? value
-            : 'http://$value';
-    final uri = Uri.tryParse(normalized);
-    if (uri == null || uri.host.isEmpty) {
-      showAppSnack(context, 'Некорректный адрес сервера', error: true);
-      return;
-    }
-
-    await _session.setBaseUrl(value);
-    if (!mounted) return;
-    setState(() {});
-    context.read<AppState>().refreshAll();
-    showAppSnack(context, 'Адрес сервера сохранён');
-  }
-
-  Future<void> _checkServer() async {
-    final ok = await _api.ping();
-    if (!mounted) return;
-    showAppSnack(
-      context,
-      ok ? 'Сервер доступен' : 'Сервер не отвечает по адресу ${_session.baseUrl}',
-      error: !ok,
-    );
-  }
-
   Future<void> _openEditProfile() async {
     final me = _me;
     if (me == null) return;
@@ -195,76 +131,21 @@ class SettingsScreenState extends State<SettingsScreen> {
     Navigator.of(context).popUntil((route) => route.isFirst);
   }
 
-  Future<void> _toggleNotifications(bool value) async {
-    if (!PushService.configured) {
-      await _showPushSetup();
-      return;
-    }
-    await _session.setNotificationsEnabled(value);
-    await _push.syncRegistration();
-    if (!mounted) return;
-    setState(() {});
-  }
-
-  Future<void> _showPushSetup() async {
-    await showDialog<void>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Push-уведомления'),
-        content: Text(
-          _push.setupHint,
-          style: const TextStyle(fontSize: 13, height: 1.45),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Понятно'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _checkUpdates() async {
-    final update = _update;
-    await update.check(force: true);
-    if (!mounted) return;
-    if (update.available) {
-      showAppSnack(
-        context,
-        'Доступна версия ${update.remoteVersionText}',
-      );
-    } else if (update.error != null) {
-      showAppSnack(context, update.error!, error: true);
-    } else {
-      showAppSnack(context, 'У вас последняя версия');
-    }
-  }
-
-  Future<void> _installUpdate() async {
-    final update = _update;
-    await update.downloadAndInstall();
-    if (!mounted) return;
-    final error = update.error;
-    if (error != null) {
-      showAppSnack(context, error, error: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
-    final update = context.watch<UpdateService>();
-    final push = context.watch<PushService>();
     final me = _me;
     final name = me?.nickname ?? session.nickname;
     final username = me?.usernameWithoutAt ?? session.username;
     final avatar = me?.avatarUrl ?? session.avatarUrl;
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Настройки')),
+      appBar: AppBar(
+        centerTitle: true,
+        title: const Text('Настройки'),
+      ),
       body: RefreshIndicator(
         onRefresh: refresh,
         child: ListView(
@@ -502,165 +383,6 @@ class SettingsScreenState extends State<SettingsScreen> {
                         builder: (_) => const ScaleSettingsScreen(),
                       ),
                     ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            const _SectionTitle('Уведомления'),
-            const SizedBox(height: 6),
-            _SettingsCard(
-              child: ListTile(
-                leading: Icon(
-                  Icons.notifications_active_outlined,
-                  color: scheme.primary,
-                ),
-                title: const Text(
-                  'Push-уведомления',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  push.statusText,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: push.error == null ? subtle : scheme.error,
-                  ),
-                ),
-                trailing: Switch(
-                  value: PushService.configured &&
-                      session.notificationsEnabled,
-                  onChanged: _toggleNotifications,
-                ),
-                onTap: PushService.configured
-                    ? null
-                    : _showPushSetup,
-              ),
-            ),
-            const SizedBox(height: 22),
-            const _SectionTitle('Обновления'),
-            const SizedBox(height: 6),
-            _SettingsCard(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: Icon(
-                      Icons.phone_android_rounded,
-                      color: scheme.primary,
-                    ),
-                    title: const Text(
-                      'Версия приложения',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      update.supported
-                          ? '${update.localVersionText} · проверка через GitHub'
-                          : '${update.localVersionText} · только для Android',
-                      style: TextStyle(fontSize: 12, color: subtle),
-                    ),
-                    trailing: update.supported
-                        ? TextButton(
-                            onPressed:
-                                update.checking ? null : _checkUpdates,
-                            child: update.checking
-                                ? const SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    ),
-                                  )
-                                : const Text('Проверить'),
-                          )
-                        : null,
-                  ),
-                  if (update.supported && update.available) ...[
-                    const ThinDivider(),
-                    ListTile(
-                      leading: Icon(
-                        Icons.system_update_rounded,
-                        color: scheme.primary,
-                      ),
-                      title: Text(
-                        'Доступна версия ${update.remoteVersionText}',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      subtitle: Text(
-                        update.downloading
-                            ? 'Скачиваем… ${(update.progress * 100).round()}%'
-                            : 'Кнопка «Обновить» также появляется внизу экрана',
-                        style: TextStyle(fontSize: 12, color: subtle),
-                      ),
-                      trailing: update.downloading
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : FilledButton(
-                              onPressed: _installUpdate,
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size(0, 38),
-                                padding:
-                                    const EdgeInsets.symmetric(horizontal: 14),
-                              ),
-                              child: const Text('Обновить'),
-                            ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            const SizedBox(height: 22),
-            const _SectionTitle('Сервер'),
-            const SizedBox(height: 6),
-            _SettingsCard(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: Icon(Icons.dns_outlined, color: scheme.primary),
-                    title: const Text(
-                      'Адрес сервера',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      session.baseUrl,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12, color: subtle),
-                    ),
-                    trailing: TextButton(
-                      onPressed: _editServer,
-                      child: const Text('Изменить'),
-                    ),
-                  ),
-                  const ThinDivider(),
-                  ListTile(
-                    leading: Icon(
-                      Icons.wifi_tethering_rounded,
-                      color: scheme.primary,
-                    ),
-                    title: const Text(
-                      'Проверить соединение',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Тот же сервер и та же база, что у веб-версии',
-                      style: TextStyle(fontSize: 12, color: subtle),
-                    ),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: _checkServer,
                   ),
                 ],
               ),
