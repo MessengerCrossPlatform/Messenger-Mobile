@@ -79,6 +79,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         title: const Text('Чаты'),
         actions: [
           IconButton(
@@ -88,11 +89,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
           ),
           const SizedBox(width: 4),
         ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _openNewChat,
-        tooltip: 'Новый чат',
-        child: const Icon(Icons.add_comment_rounded),
       ),
       body: Column(
         children: [
@@ -178,7 +174,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
     return ListView.builder(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(4, 0, 4, 90),
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 20),
       itemCount: chats.length,
       itemBuilder: (context, index) {
         final chat = chats[index];

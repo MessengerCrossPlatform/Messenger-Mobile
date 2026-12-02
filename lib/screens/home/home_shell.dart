@@ -23,7 +23,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final GlobalKey<SettingsScreenState> _settingsKey =
       GlobalKey<SettingsScreenState>();
 
-  int _index = 0;
+  int _index = 1;
 
   @override
   void initState() {
@@ -54,14 +54,14 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     appState.refreshAll();
     context.read<UpdateService>().check();
     context.read<PushService>().syncRegistration();
-    if (_index == 1) _contactsKey.currentState?.refresh();
+    if (_index == 0) _contactsKey.currentState?.refresh();
     if (_index == 2) _settingsKey.currentState?.refresh();
   }
 
   void _selectTab(int index) {
     if (_index == index) return;
     setState(() => _index = index);
-    if (index == 1) _contactsKey.currentState?.refresh();
+    if (index == 0) _contactsKey.currentState?.refresh();
     if (index == 2) _settingsKey.currentState?.refresh();
   }
 
@@ -86,8 +86,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       body: IndexedStack(
         index: _index,
         children: [
-          const ChatsScreen(),
           ContactsScreen(key: _contactsKey),
+          const ChatsScreen(),
           SettingsScreen(key: _settingsKey),
         ],
       ),
@@ -103,6 +103,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             selectedIndex: _index,
             onDestinationSelected: _selectTab,
             destinations: [
+              const NavigationDestination(
+                icon: Icon(Icons.people_outline_rounded),
+                selectedIcon: Icon(Icons.people_rounded),
+                label: 'Контакты',
+              ),
               NavigationDestination(
                 icon: Badge(
                   isLabelVisible: unread > 0,
@@ -115,11 +120,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
                   child: const Icon(Icons.chat_bubble_rounded),
                 ),
                 label: 'Чаты',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.people_outline_rounded),
-                selectedIcon: Icon(Icons.people_rounded),
-                label: 'Контакты',
               ),
               const NavigationDestination(
                 icon: Icon(Icons.settings_outlined),

@@ -149,6 +149,7 @@ class ContactsScreenState extends State<ContactsScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: true,
         title: const Text('Контакты'),
         actions: [
           IconButton(
