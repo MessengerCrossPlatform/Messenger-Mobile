@@ -47,5 +47,6 @@ app.*.map.json
 # Widget Preview related
 .widget_preview/
 
-# Firebase: ключи проекта не коммитим
+# Локальный файл для переопределения конфигурации через --dart-define.
+# Встроенная публичная конфигурация лежит в lib/firebase_options.dart.
 firebase.json

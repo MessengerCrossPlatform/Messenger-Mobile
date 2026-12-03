@@ -27,8 +27,9 @@ flutter run            # выбрать устройство/симулятор
   обои чата и компактный список.
 - **Масштаб интерфейса** 85–150 %: текст и элементы увеличиваются сразу
   и сохраняются на устройстве.
-- **Push-уведомления** через Firebase Cloud Messaging (нужна настройка,
-  см. ниже).
+- **Push-уведомления** через Firebase Cloud Messaging — работают в
+  релизных сборках из коробки (Android; на iOS нужен платный аккаунт
+  Apple Developer).
 - **Автообновление Android**: приложение сравнивает свою версию с
   `pubspec.yaml` в GitHub, показывает кнопку «Обновить» внизу экрана,
   скачивает APK и открывает системный установщик.
@@ -42,4 +43,16 @@ flutter run            # выбрать устройство/симулятор
   (источник: `https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/source.json`).
 
 Приложение само проверяет обновления Android по `pubspec.yaml`
-и файлу `messenger.apk` в ветке `
+и файлу `messenger.apk` в ветке `main`.
+
+## Сборка
+
+```bash
+flutter build apk --release
+flutter build ios --release --no-codesign
+```
+
+Клиентская конфигурация Firebase лежит в `lib/firebase_options.dart`:
+это публичные идентификаторы приложения, а не серверный секрет, поэтому
+push попадают в обычную сборку без дополнительных параметров. Сервисный
+аккаунт Firebase хранится только на сервере.
