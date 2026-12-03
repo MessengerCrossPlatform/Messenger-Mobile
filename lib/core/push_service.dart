@@ -5,6 +5,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../firebase_options.dart';
 import '../screens/chats/chat_screen.dart';
 import 'api_client.dart';
 import 'app_keys.dart';
@@ -12,9 +13,10 @@ import 'session.dart';
 
 /// Push-уведомления через Firebase Cloud Messaging.
 ///
-/// Firebase-конфигурация передаётся при сборке через --dart-define, поэтому
-/// в репозитории не лежат ключи. Если параметры не заданы, приложение
-/// продолжает работать без пушей и показывает это в настройках.
+/// По умолчанию используется публичная конфигурация из
+/// `lib/firebase_options.dart`, поэтому push работают в обычной релизной
+/// сборке. При необходимости проект можно переопределить параметрами
+/// `--dart-define` (FIREBASE_*).
 class PushService extends ChangeNotifier {
   static const String _appId = String.fromEnvironment('FIREBASE_APP_ID');
   static const String _androidAppId =
@@ -74,11 +76,34 @@ class PushService extends ChangeNotifier {
     return _androidApiKey.isNotEmpty ? _androidApiKey : _apiKey;
   }
 
+  /// Параметры сборки имеют приоритет над встроенной конфигурацией: так
+  /// можно собрать приложение с другим Firebase-проектом, не меняя код.
+  static FirebaseOptions? get _options {
+    if (_platformAppId.isNotEmpty &&
+        _platformApiKey.isNotEmpty &&
+        _projectId.isNotEmpty &&
+        _senderId.isNotEmpty) {
+      return FirebaseOptions(
+        apiKey: _platformApiKey,
+        appId: _platformAppId,
+        messagingSenderId: _senderId,
+        projectId: _projectId,
+        storageBucket: _storageBucket.isEmpty ? null : _storageBucket,
+        iosBundleId: _iosBundleId,
+      );
+    }
+    try {
+      return DefaultFirebaseOptions.currentPlatform;
+    } on UnsupportedError {
+      return null;
+    }
+  }
+
   static bool get configured =>
-      _platformAppId.isNotEmpty &&
-      _platformApiKey.isNotEmpty &&
-      _projectId.isNotEmpty &&
-      _senderId.isNotEmpty;
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS) &&
+      _options != null;
 
   bool get initialized => _initialized;
   bool get permissionGranted => _permissionGranted;
@@ -98,14 +123,6 @@ class PushService extends ChangeNotifier {
     return 'Подключаются…';
   }
 
-  String get setupHint =>
-      'Для пушей нужен проект Firebase. Добавьте Android-приложение '
-      'com.example.messenger и iOS-приложение com.andrey.messenger, затем '
-      'соберите приложение с параметрами FIREBASE_ANDROID_APP_ID, '
-      'FIREBASE_ANDROID_API_KEY, FIREBASE_IOS_APP_ID, FIREBASE_IOS_API_KEY, '
-      'FIREBASE_PROJECT_ID и FIREBASE_MESSAGING_SENDER_ID. Подробности — в '
-      'README.md.';
-
   Future<void> initialize() async {
     if (_initialized || _initializing) return;
     if (!configured) return;
@@ -115,19 +132,12 @@ class PushService extends ChangeNotifier {
       return;
     }
 
+    final options = _options;
+    if (options == null) return;
+
     _initializing = true;
     try {
-      await Firebase.initializeApp(
-        options: FirebaseOptions(
-          apiKey: _platformApiKey,
-          appId: _platformAppId,
-          messagingSenderId: _senderId,
-          projectId: _projectId,
-          storageBucket:
-              _storageBucket.isEmpty ? null : _storageBucket,
-          iosBundleId: _iosBundleId,
-        ),
-      );
+      await Firebase.initializeApp(options: options);
 
       final messaging = FirebaseMessaging.instance;
       final settings = await messaging.requestPermission(
