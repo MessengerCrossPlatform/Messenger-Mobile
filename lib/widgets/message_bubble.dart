@@ -12,10 +12,12 @@ class MessageBubble extends StatelessWidget {
   final bool isChannel;
   final bool selectionMode;
   final bool selected;
-  final String? imageUrl;
+  /// Полные ссылки на все картинки сообщения по порядку.
+  final List<String> imageUrls;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
-  final VoidCallback? onImageTap;
+  /// Нажатие на картинку: индекс в [imageUrls].
+  final ValueChanged<int>? onImageTap;
 
   const MessageBubble({
     super.key,
@@ -26,7 +28,7 @@ class MessageBubble extends StatelessWidget {
     this.isChannel = false,
     this.selectionMode = false,
     this.selected = false,
-    this.imageUrl,
+    this.imageUrls = const <String>[],
     this.onLongPress,
     this.onTap,
     this.onImageTap,
@@ -53,7 +55,7 @@ class MessageBubble extends StatelessWidget {
       bottomRight: Radius.circular(isMine ? radiusValue * 0.3 : radiusValue),
     );
 
-    final hasImage = message.hasImage && !message.isDeleted;
+    final hasImage = imageUrls.isNotEmpty && !message.isDeleted;
     final text = message.isDeleted ? null : message.text;
     final showQuote = !message.isDeleted && message.hasReply;
     final showForwarded = !message.isDeleted &&
@@ -237,20 +239,32 @@ class MessageBubble extends StatelessWidget {
                               ],
                             ),
                           ),
-                        if (hasImage)
+                        if (hasImage && imageUrls.length == 1)
                           GestureDetector(
-                            onTap: selectionMode ? onTap : onImageTap,
+                            onTap: selectionMode
+                                ? onTap
+                                : () => onImageTap?.call(0),
                             child: Hero(
-                              tag: 'message-image-${message.id}',
+                              tag: 'message-image-${message.id}-0',
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(14),
                                 child: _MessageImage(
-                                  url: imageUrl ?? '',
+                                  url: imageUrls.first,
                                   textColor: textColor,
                                   dark: dark,
                                 ),
                               ),
                             ),
+                          ),
+                        if (hasImage && imageUrls.length > 1)
+                          _MessageMediaGrid(
+                            urls: imageUrls,
+                            messageId: message.id,
+                            textColor: textColor,
+                            dark: dark,
+                            onTap: selectionMode
+                                ? (_) => onTap?.call()
+                                : onImageTap,
                           ),
                         if (text != null && text.trim().isNotEmpty)
                           Padding(
@@ -364,34 +378,105 @@ class MessageBubble extends StatelessWidget {
   }
 }
 
+/// Сетка фото в сообщении.
+///
+/// Раскладка повторяет веб-версию: 2 или 4 фото — две колонки, 3 или 5 —
+/// три; пятое фото занимает две колонки во втором ряду.
+class _MessageMediaGrid extends StatelessWidget {
+  final List<String> urls;
+  final int messageId;
+  final Color textColor;
+  final bool dark;
+  final ValueChanged<int>? onTap;
+
+  const _MessageMediaGrid({
+    required this.urls,
+    required this.messageId,
+    required this.textColor,
+    required this.dark,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 3.0;
+        final columns = urls.length == 2 || urls.length == 4 ? 2 : 3;
+        final width = clampDouble(constraints.maxWidth, 0, 300);
+        final cell = (width - gap * (columns - 1)) / columns;
+
+        return SizedBox(
+          width: width,
+          child: Wrap(
+            spacing: gap,
+            runSpacing: gap,
+            children: List.generate(urls.length, (index) {
+              // Последнее из пяти фото шире остальных
+              final wide = urls.length == 5 && index == 4;
+              final itemWidth = wide ? cell * 2 + gap : cell;
+              return GestureDetector(
+                onTap: onTap == null ? null : () => onTap!(index),
+                child: Hero(
+                  tag: 'message-image-$messageId-$index',
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: itemWidth,
+                      height: cell,
+                      child: _MessageImage(
+                        url: urls[index],
+                        textColor: textColor,
+                        dark: dark,
+                        width: itemWidth,
+                        height: cell,
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ),
+        );
+      },
+    );
+  }
+}
+
 class _MessageImage extends StatelessWidget {
   final String url;
   final Color textColor;
   final bool dark;
+  final double? width;
+  final double? height;
 
   const _MessageImage({
     required this.url,
     required this.textColor,
     required this.dark,
+    this.width,
+    this.height,
   });
 
   @override
   Widget build(BuildContext context) {
-    final width =
+    final imageWidth = width ??
         clampDouble(MediaQuery.sizeOf(context).width * 0.62, 170, 270);
+    final placeholderHeight = height ?? 190;
     final placeholderColor =
         dark ? const Color(0xFF262B38) : const Color(0xFFEDEFF5);
 
     return Image.network(
       url,
-      width: width,
+      width: imageWidth,
+      height: height,
       fit: BoxFit.cover,
       gaplessPlayback: true,
       loadingBuilder: (context, child, progress) {
         if (progress == null) return child;
         return Container(
-          width: width,
-          height: 190,
+          width: imageWidth,
+          height: placeholderHeight,
           color: placeholderColor,
           alignment: Alignment.center,
           child: SizedBox(
@@ -408,8 +493,8 @@ class _MessageImage extends StatelessWidget {
         );
       },
       errorBuilder: (_, _, _) => Container(
-        width: width,
-        height: 160,
+        width: imageWidth,
+        height: height ?? 160,
         color: placeholderColor,
         alignment: Alignment.center,
         child: Column(
@@ -417,17 +502,19 @@ class _MessageImage extends StatelessWidget {
           children: [
             Icon(
               Icons.broken_image_outlined,
-              size: 32,
+              size: height == null ? 32 : 22,
               color: textColor.withValues(alpha: 0.5),
             ),
-            const SizedBox(height: 6),
-            Text(
-              'Не удалось загрузить',
-              style: TextStyle(
-                fontSize: 12,
-                color: textColor.withValues(alpha: 0.6),
+            if (height == null) ...[
+              const SizedBox(height: 6),
+              Text(
+                'Не удалось загрузить',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: textColor.withValues(alpha: 0.6),
+                ),
               ),
-            ),
+            ],
           ],
         ),
       ),
