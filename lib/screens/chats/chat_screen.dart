@@ -16,9 +16,11 @@ import '../../models/message.dart';
 import '../../models/message_removal.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/chat_background.dart';
+import '../../widgets/composer_attachments.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/message_bubble.dart';
 import '../viewer/image_viewer_screen.dart';
+import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
 import 'forward_screen.dart';
 import 'group_info_screen.dart';
@@ -59,6 +61,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Message? _replyingTo;
   Message? _editing;
+  // Фото, выбранные для следующего сообщения (до 5)
+  final List<LocalImage> _attachments = <LocalImage>[];
   bool _sending = false;
   bool _uploading = false;
   bool _deleting = false;
@@ -456,8 +460,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return true;
   }
 
+  bool get _hasDraft =>
+      _input.text.trim().isNotEmpty ||
+      _attachments.isNotEmpty ||
+      (_editing?.hasImage ?? false);
+
   void _onInputChanged(String value) {
-    final enabled = value.trim().isNotEmpty || (_editing?.hasImage ?? false);
+    final enabled = _hasDraft;
     if (enabled != _sendEnabled) {
       setState(() => _sendEnabled = enabled);
     }
@@ -466,11 +475,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _setAttachments(List<LocalImage> images) {
+    setState(() {
+      _attachments
+        ..clear()
+        ..addAll(images);
+      _sendEnabled = _hasDraft;
+    });
+  }
+
+  void _clearAttachments() {
+    if (_attachments.isEmpty) return;
+    setState(() {
+      _attachments.clear();
+      _sendEnabled = _hasDraft;
+    });
+  }
+
   Future<void> _sendText() async {
     if (_sending || !_canPost) return;
     final text = _input.text.trim();
     final editing = _editing;
-    if (text.isEmpty && !(editing?.hasImage ?? false)) return;
+    final attachments = List<LocalImage>.from(_attachments);
+    if (text.isEmpty &&
+        attachments.isEmpty &&
+        !(editing?.hasImage ?? false)) {
+      return;
+    }
 
     setState(() => _sending = true);
     try {
@@ -483,6 +514,24 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _input.clear();
           _sendEnabled = false;
         });
+      } else if (attachments.isNotEmpty) {
+        // Несколько фото уходят одним сообщением, подпись — из поля ввода
+        final message = await _api.uploadImages(
+          widget.chatId,
+          attachments.map((item) => item.upload).toList(),
+          caption: text.isEmpty ? null : text,
+          replyToId: _replyingTo?.id,
+        );
+        _rt.markSeen(message.id);
+        if (!mounted) return;
+        setState(() {
+          _addMessage(message);
+          _replyingTo = null;
+          _attachments.clear();
+          _input.clear();
+          _sendEnabled = false;
+        });
+        _scrollToBottom();
       } else {
         final message = await _api.sendMessage(
           widget.chatId,
@@ -509,43 +558,55 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _pickAndSendImage() async {
     if (_sending || _uploading || !_canPost) return;
+
+    // В режиме правки скрепка сразу заменяет картинку сообщения.
+    final editing = _editing;
+    if (editing != null) {
+      await _replaceEditingImage(editing);
+      return;
+    }
+
+    final room = maxComposerImages - _attachments.length;
+    if (room <= 0) {
+      showAppSnack(
+        context,
+        'Можно прикрепить не больше $maxComposerImages фото',
+        error: true,
+      );
+      return;
+    }
+
+    try {
+      setState(() => _uploading = true);
+      final picked = await pickImagesForUpload(limit: room);
+      if (!mounted || picked.isEmpty) return;
+      _setAttachments([..._attachments, ...picked.take(room)]);
+    } on ImagePickException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _replaceEditingImage(Message editing) async {
     try {
       final file = await pickImageForUpload();
       if (file == null || !mounted) return;
 
       setState(() => _uploading = true);
-      final editing = _editing;
-      if (editing != null) {
-        final updated = await _api.editMessage(
-          editing.id,
-          _input.text.trim(),
-          file: file,
-        );
-        if (!mounted) return;
-        _replaceMessage(updated);
-        setState(() {
-          _editing = null;
-          _input.clear();
-          _sendEnabled = false;
-        });
-      } else {
-        final caption = _input.text.trim();
-        final message = await _api.uploadImage(
-          widget.chatId,
-          file,
-          caption: caption.isEmpty ? null : caption,
-          replyToId: _replyingTo?.id,
-        );
-        _rt.markSeen(message.id);
-        if (!mounted) return;
-        setState(() {
-          _addMessage(message);
-          _replyingTo = null;
-          _input.clear();
-          _sendEnabled = false;
-        });
-        _scrollToBottom();
-      }
+      final updated = await _api.editMessage(
+        editing.id,
+        _input.text.trim(),
+        file: file,
+      );
+      if (!mounted) return;
+      _replaceMessage(updated);
+      setState(() {
+        _editing = null;
+        _input.clear();
+        _sendEnabled = false;
+      });
     } on ImagePickException catch (error) {
       if (!mounted) return;
       showAppSnack(context, error.message, error: true);
@@ -555,6 +616,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
+  }
+
+  void _removeAttachment(int index) {
+    if (index < 0 || index >= _attachments.length) return;
+    final next = [..._attachments]..removeAt(index);
+    _setAttachments(next);
+  }
+
+  Future<void> _editAttachment(int index) async {
+    if (index < 0 || index >= _attachments.length) return;
+    if (_sending || _uploading) return;
+
+    final current = _attachments[index];
+    final edited = await Navigator.of(context).push<UploadData>(
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(image: current),
+      ),
+    );
+    if (edited == null || !mounted) return;
+
+    final next = [..._attachments];
+    next[index] = current.withUpload(edited);
+    _setAttachments(next);
   }
 
   void _replaceMessage(Message updated) {
@@ -700,6 +784,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     setState(() {
       _editing = message;
       _replyingTo = null;
+      // Неотправленные фото к правке не относятся: не смешиваем их с
+      // заменой картинки сообщения.
+      _attachments.clear();
       _input.text = text;
       _input.selection =
           TextSelection.collapsed(offset: _input.text.length);
@@ -892,14 +979,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _loadChatInfo();
   }
 
-  void _openImage(Message message) {
-    final url = _api.mediaUrl(message.mediaUrl);
-    if (url == null) return;
+  /// Полные ссылки на все фото сообщения в том же порядке, что и в пузыре.
+  List<String> _mediaUrls(Message message) {
+    return message.mediaUrls
+        .map(_api.mediaUrl)
+        .whereType<String>()
+        .toList(growable: false);
+  }
+
+  void _openImage(Message message, int index) {
+    final urls = _mediaUrls(message);
+    if (urls.isEmpty) return;
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => ImageViewerScreen(
-          url: url,
-          heroTag: 'message-image-${message.id}',
+          urls: urls,
+          initialIndex: index,
+          heroTagBuilder: (value) => 'message-image-${message.id}-$value',
         ),
       ),
     );
@@ -1341,7 +1437,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               isChannel: _isChannel,
               selectionMode: _selectionMode,
               selected: _selected.contains(message.id),
-              imageUrl: _api.mediaUrl(message.mediaUrl),
+              imageUrls: _mediaUrls(message),
               onLongPress: _selectionMode || message.isDeleted
                   ? null
                   : () => _showMessageActions(message),
@@ -1349,8 +1445,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   ? () => _toggleSelected(message)
                   : null,
               onImageTap: _selectionMode
-                  ? () => _toggleSelected(message)
-                  : () => _openImage(message),
+                  ? (_) => _toggleSelected(message)
+                  : (index) => _openImage(message, index),
             ),
           ],
         );
@@ -1409,6 +1505,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           mainAxisSize: MainAxisSize.min,
           children: [
             _buildComposerBanner(),
+            if (_attachments.isNotEmpty)
+              ComposerAttachmentsPreview(
+                images: _attachments,
+                busy: _sending || _uploading,
+                onAdd: _pickAndSendImage,
+                onRemove: _removeAttachment,
+                onEdit: _editAttachment,
+                onClear: _clearAttachments,
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
               child: Row(

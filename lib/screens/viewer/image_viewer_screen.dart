@@ -1,18 +1,78 @@
 import 'package:flutter/material.dart';
 
-/// Полноэкранный просмотр изображения с зумом.
+/// Полноэкранный просмотр изображений с зумом и листанием.
 ///
-/// Hero-тег совпадает с тегом пузыря сообщения, поэтому картинка
-/// «перелетает» из чата в просмотрщик.
-class ImageViewerScreen extends StatelessWidget {
-  final String url;
-  final String? heroTag;
+/// Hero-теги страниц совпадают с тегами сетки в пузыре сообщения, поэтому
+/// картинка «перелетает» из чата в просмотрщик.
+class ImageViewerScreen extends StatefulWidget {
+  final List<String> urls;
+  final int initialIndex;
+  final String Function(int index)? heroTagBuilder;
 
-  const ImageViewerScreen({super.key, required this.url, this.heroTag});
+  const ImageViewerScreen({
+    super.key,
+    required this.urls,
+    this.initialIndex = 0,
+    this.heroTagBuilder,
+  }) : assert(urls.length > 0);
+
+  @override
+  State<ImageViewerScreen> createState() => _ImageViewerScreenState();
+}
+
+class _ImageViewerScreenState extends State<ImageViewerScreen> {
+  late final PageController _pages;
+  late int _index;
+
+  @override
+  void initState() {
+    super.initState();
+    _index = widget.initialIndex.clamp(0, widget.urls.length - 1);
+    _pages = PageController(initialPage: _index);
+  }
+
+  @override
+  void dispose() {
+    _pages.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final image = InteractiveViewer(
+    final multiple = widget.urls.length > 1;
+    return Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        foregroundColor: Colors.white,
+        elevation: 0,
+        title: multiple ? Text('${_index + 1} из ${widget.urls.length}') : null,
+      ),
+      body: PageView.builder(
+        controller: _pages,
+        itemCount: widget.urls.length,
+        onPageChanged: (value) => setState(() => _index = value),
+        itemBuilder: (context, index) {
+          final tag = widget.heroTagBuilder?.call(index);
+          Widget image = _ViewerImage(url: widget.urls[index]);
+          if (tag != null && tag.isNotEmpty) {
+            image = Hero(tag: tag, child: image);
+          }
+          return image;
+        },
+      ),
+    );
+  }
+}
+
+class _ViewerImage extends StatelessWidget {
+  final String url;
+
+  const _ViewerImage({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    return InteractiveViewer(
       minScale: 0.8,
       maxScale: 5,
       child: Center(
@@ -50,27 +110,6 @@ class ImageViewerScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-
-    return Scaffold(
-      backgroundColor: Colors.black,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        leading: IconButton(
-          tooltip: 'Закрыть',
-          onPressed: () => Navigator.of(context).maybePop(),
-          icon: const Icon(Icons.close_rounded),
-        ),
-      ),
-      extendBodyBehindAppBar: true,
-      body: SafeArea(
-        child: heroTag == null
-            ? image
-            : Hero(tag: heroTag!, child: image),
       ),
     );
   }

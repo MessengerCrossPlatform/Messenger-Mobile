@@ -12,6 +12,19 @@ class ImagePickException implements Exception {
   String toString() => message;
 }
 
+/// Фото, выбранное для отправки, и его превью.
+///
+/// После редактора путь к временному файлу не нужен: превью строится прямо
+/// из байтов, поэтому edited-фото хранит только [upload].
+class LocalImage {
+  final String? path;
+  final UploadData upload;
+
+  const LocalImage({this.path, required this.upload});
+
+  LocalImage withUpload(UploadData next) => LocalImage(upload: next);
+}
+
 /// Открывает галерею и возвращает файл, готовый к загрузке.
 ///
 /// Лимиты совпадают с серверными: 5 МБ для сообщений и аватарок, 10 МБ
@@ -34,6 +47,41 @@ Future<UploadData?> pickImageForUpload({
   }
   if (picked == null) return null;
 
+  return _toUpload(picked, maxBytes);
+}
+
+/// Выбор нескольких фото сразу. Системная галерея позволяет отметить
+/// несколько снимков, а лишние сверх лимита отсекает вызывающий экран.
+Future<List<LocalImage>> pickImagesForUpload({
+  int maxBytes = 5 * 1024 * 1024,
+  int limit = 5,
+  double maxWidth = 2400,
+  int quality = 88,
+}) async {
+  if (limit <= 0) return const <LocalImage>[];
+
+  final picker = ImagePicker();
+  List<XFile> picked;
+  try {
+    picked = await picker.pickMultiImage(
+      maxWidth: maxWidth,
+      imageQuality: quality,
+      limit: limit,
+    );
+  } catch (_) {
+    throw const ImagePickException('Не удалось открыть галерею');
+  }
+  if (picked.isEmpty) return const <LocalImage>[];
+
+  final result = <LocalImage>[];
+  for (final file in picked.take(limit)) {
+    final upload = await _toUpload(file, maxBytes);
+    result.add(LocalImage(path: file.path, upload: upload));
+  }
+  return result;
+}
+
+Future<UploadData> _toUpload(XFile picked, int maxBytes) async {
   final bytes = await picked.readAsBytes();
   if (bytes.isEmpty) {
     throw const ImagePickException('Выбранный файл пуст');

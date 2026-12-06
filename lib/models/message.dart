@@ -7,6 +7,8 @@ class Message {
   final String? senderNickname;
   final String? text;
   final String? mediaUrl;
+  /// Все картинки сообщения. У старых записей сервер присылает только mediaUrl.
+  final List<String> mediaUrls;
   final DateTime createdAt;
   final int? replyToId;
   final String? replyToNickname;
@@ -24,6 +26,7 @@ class Message {
     this.senderNickname,
     this.text,
     this.mediaUrl,
+    this.mediaUrls = const <String>[],
     required this.createdAt,
     this.replyToId,
     this.replyToNickname,
@@ -43,6 +46,7 @@ class Message {
       senderNickname: jsonString(json['sender_nickname']),
       text: jsonString(json['text']),
       mediaUrl: jsonString(json['media_url']),
+      mediaUrls: _parseMediaUrls(json),
       createdAt: jsonDate(json['created_at']) ?? DateTime.now(),
       replyToId: jsonInt(json['reply_to_id']),
       replyToNickname: jsonString(json['reply_to_nickname']),
@@ -55,7 +59,21 @@ class Message {
     );
   }
 
-  bool get hasImage => mediaUrl != null && mediaUrl!.isNotEmpty;
+  /// Список картинок: новый сервер присылает media_urls, старый — media_url.
+  static List<String> _parseMediaUrls(Map<String, dynamic> json) {
+    final raw = json['media_urls'];
+    if (raw is List) {
+      final urls = raw
+          .map((value) => value?.toString() ?? '')
+          .where((value) => value.isNotEmpty)
+          .toList();
+      if (urls.isNotEmpty) return urls;
+    }
+    final single = jsonString(json['media_url']);
+    return single == null ? const <String>[] : <String>[single];
+  }
+
+  bool get hasImage => mediaUrls.isNotEmpty;
 
   bool get hasReply =>
       replyToId != null ||
@@ -72,6 +90,7 @@ class Message {
   Message copyWith({
     String? text,
     String? mediaUrl,
+    List<String>? mediaUrls,
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
@@ -85,6 +104,7 @@ class Message {
       senderNickname: senderNickname,
       text: text ?? this.text,
       mediaUrl: mediaUrl ?? this.mediaUrl,
+      mediaUrls: mediaUrls ?? this.mediaUrls,
       createdAt: createdAt,
       replyToId: replyToId,
       replyToNickname: replyToNickname,

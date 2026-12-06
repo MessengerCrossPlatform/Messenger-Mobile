@@ -112,6 +112,7 @@ class ApiClient {
     String path, {
     Map<String, String> fields = const {},
     UploadData? file,
+    List<UploadData> files = const <UploadData>[],
     bool auth = true,
     Duration timeout = const Duration(seconds: 60),
   }) async {
@@ -126,6 +127,16 @@ class ApiClient {
             file.bytes,
             filename: file.filename,
             contentType: MediaType.parse(file.mimeType),
+          ),
+        );
+      }
+      for (final item in files) {
+        request.files.add(
+          http.MultipartFile.fromBytes(
+            'files',
+            item.bytes,
+            filename: item.filename,
+            contentType: MediaType.parse(item.mimeType),
           ),
         );
       }
@@ -468,7 +479,25 @@ class ApiClient {
     UploadData file, {
     String? caption,
     int? replyToId,
+  }) {
+    return uploadImages(
+      chatId,
+      <UploadData>[file],
+      caption: caption,
+      replyToId: replyToId,
+    );
+  }
+
+  /// Загружает до 5 фото одним запросом: сервер создаёт одно сообщение.
+  Future<Message> uploadImages(
+    int chatId,
+    List<UploadData> files, {
+    String? caption,
+    int? replyToId,
   }) async {
+    if (files.isEmpty) {
+      throw const ApiException('Выберите хотя бы одну фотографию');
+    }
     final fields = <String, String>{'chat_id': '$chatId'};
     if (caption != null && caption.trim().isNotEmpty) {
       fields['caption'] = caption.trim();
@@ -478,7 +507,10 @@ class ApiClient {
       'POST',
       '/api/messages/upload',
       fields: fields,
-      file: file,
+      // Одно фото отправляем старым полем `file`: так запрос понимает и
+      // предыдущая версия сервера.
+      file: files.length == 1 ? files.first : null,
+      files: files.length == 1 ? const <UploadData>[] : files,
     );
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }
