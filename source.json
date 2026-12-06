@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.2",
-      "versionDate": "2026-12-03T06:20:15Z",
-      "versionDescription": "Обновление Messenger 1.1.2 (build 5): Firebase-конфигурация встроена в сборку, push-уведомления работают сразу после установки.",
+      "version": "1.1.3",
+      "versionDate": "2026-12-06T10:39:59Z",
+      "versionDescription": "Обновление Messenger 1.1.3 (build 6): до пяти фото в одном сообщении с предпросмотром и встроенным редактором.",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 8484496,
+      "size": 8721866,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
