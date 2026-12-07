@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.3",
-      "versionDate": "2026-12-06T10:39:59Z",
-      "versionDescription": "Обновление Messenger 1.1.3 (build 6): до пяти фото в одном сообщении с предпросмотром и встроенным редактором.",
+      "version": "1.1.4",
+      "versionDate": "2026-12-07T13:15:23Z",
+      "versionDescription": "Обновление Messenger 1.1.4 (build 7): реакции на сообщения с быстрой реакцией двойным нажатием и список прочитавших сообщение.",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 8721866,
+      "size": 8752153,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
