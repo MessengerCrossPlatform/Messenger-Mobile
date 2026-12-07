@@ -1,4 +1,5 @@
 import 'json_utils.dart';
+import 'message_reaction.dart';
 
 class Message {
   final int id;
@@ -7,6 +8,7 @@ class Message {
   final String? senderNickname;
   final String? text;
   final String? mediaUrl;
+
   /// Все картинки сообщения. У старых записей сервер присылает только mediaUrl.
   final List<String> mediaUrls;
   final DateTime createdAt;
@@ -17,7 +19,13 @@ class Message {
   final String? forwardedFromNickname;
   final bool isDeleted;
   final String status;
+
+  /// Сколько активных получателей прочли своё сообщение (в группе — хотя бы один).
+  final int readByCount;
   final int viewsCount;
+
+  /// Сводка реакций; у удалённых сообщений всегда пусто.
+  final List<MessageReaction> reactions;
 
   const Message({
     required this.id,
@@ -35,10 +43,13 @@ class Message {
     this.forwardedFromNickname,
     this.isDeleted = false,
     this.status = 'sent',
+    this.readByCount = 0,
     this.viewsCount = 0,
+    this.reactions = const <MessageReaction>[],
   });
 
   factory Message.fromJson(Map<String, dynamic> json) {
+    final deleted = jsonBool(json['is_deleted']);
     return Message(
       id: jsonInt(json['id']) ?? 0,
       chatId: jsonInt(json['chat_id']) ?? -1,
@@ -53,9 +64,13 @@ class Message {
       replyToText: jsonString(json['reply_to_text']),
       editedAt: jsonDate(json['edited_at']),
       forwardedFromNickname: jsonString(json['forwarded_from_nickname']),
-      isDeleted: jsonBool(json['is_deleted']),
+      isDeleted: deleted,
       status: jsonString(json['status']) ?? 'sent',
+      readByCount: deleted ? 0 : (jsonInt(json['read_by_count']) ?? 0),
       viewsCount: jsonInt(json['views_count']) ?? 0,
+      reactions: deleted
+          ? const <MessageReaction>[]
+          : MessageReaction.parse(json['reactions']),
     );
   }
 
@@ -94,7 +109,9 @@ class Message {
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
+    int? readByCount,
     int? viewsCount,
+    List<MessageReaction>? reactions,
     String? replyToText,
   }) {
     return Message(
@@ -113,7 +130,9 @@ class Message {
       forwardedFromNickname: forwardedFromNickname,
       isDeleted: isDeleted ?? this.isDeleted,
       status: status ?? this.status,
+      readByCount: readByCount ?? this.readByCount,
       viewsCount: viewsCount ?? this.viewsCount,
+      reactions: reactions ?? this.reactions,
     );
   }
 
@@ -129,10 +148,64 @@ class Message {
     final next = id <= readTo
         ? 'read'
         : id <= deliveredTo
-            ? 'delivered'
-            : 'sent';
+        ? 'delivered'
+        : 'sent';
     final current = _statusRank[status] ?? 0;
     if ((_statusRank[next] ?? 0) <= current) return this;
     return copyWith(status: next);
+  }
+
+  /// Применяет сводку реакций, сохраняя мою отметку там, где сервер её
+  /// не прислал: события для остальных участников не содержат `reacted`.
+  Message withReactionsFrom(List<MessageReaction> incoming) {
+    if (isDeleted) {
+      return reactions.isEmpty
+          ? this
+          : copyWith(reactions: const <MessageReaction>[]);
+    }
+    final mine = <String, bool>{
+      for (final item in reactions) item.emoji: item.reacted,
+    };
+    final next = <MessageReaction>[];
+    for (final item in incoming) {
+      if (item.count <= 0) continue;
+      next.add(
+        item.copyWith(
+          reacted: item.reactedKnown
+              ? item.reacted
+              : (mine[item.emoji] ?? false),
+        ),
+      );
+    }
+    return copyWith(reactions: next);
+  }
+
+  /// Применяет точные отметки участников: статус и число прочитавших.
+  ///
+  /// `receipts` — список словарей с `user_id`, `last_delivered_message_id`
+  /// и `last_read_message_id`; сервер присылает его в событии `status`.
+  Message withReceipts(List<Map<String, dynamic>> receipts) {
+    var read = 0;
+    var delivered = false;
+    for (final receipt in receipts) {
+      final userId = jsonInt(receipt['user_id']);
+      if (userId == null || userId == senderId) continue;
+      final lastRead = jsonInt(receipt['last_read_message_id']) ?? 0;
+      final lastDelivered = jsonInt(receipt['last_delivered_message_id']) ?? 0;
+      if (id <= lastRead) {
+        read += 1;
+        delivered = true;
+      } else if (id <= lastDelivered) {
+        delivered = true;
+      }
+    }
+    final next = read > 0
+        ? 'read'
+        : delivered
+        ? 'delivered'
+        : 'sent';
+    final current = _statusRank[status] ?? 0;
+    final nextStatus = (_statusRank[next] ?? 0) > current ? next : status;
+    return copyWith(status: nextStatus, readByCount: read);
   }
 }

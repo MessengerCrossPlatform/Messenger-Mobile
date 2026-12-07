@@ -8,6 +8,8 @@ import 'package:http_parser/http_parser.dart';
 import '../models/chat.dart';
 import '../models/chat_member.dart';
 import '../models/message.dart';
+import '../models/message_reader.dart';
+import '../models/message_reaction.dart';
 import '../models/message_removal.dart';
 import '../models/presence.dart';
 import '../models/user.dart';
@@ -117,7 +119,10 @@ class ApiClient {
     Duration timeout = const Duration(seconds: 60),
   }) async {
     try {
-      final request = http.MultipartRequest(method, Uri.parse(absoluteUrl(path)));
+      final request = http.MultipartRequest(
+        method,
+        Uri.parse(absoluteUrl(path)),
+      );
       request.headers.addAll(_headers(auth: auth));
       request.fields.addAll(fields);
       if (file != null) {
@@ -188,7 +193,10 @@ class ApiClient {
   /// Сервер отвечает техническими терминами — показываем их по-русски.
   String _localize(String message) {
     return message
-        .replaceAll('Этот username уже занят', 'Это имя пользователя уже занято')
+        .replaceAll(
+          'Этот username уже занят',
+          'Это имя пользователя уже занято',
+        )
         .replaceAll(
           'Неверный username или пароль',
           'Неверное имя пользователя или пароль',
@@ -209,7 +217,10 @@ class ApiClient {
         .replaceAll('Username: только', 'Имя пользователя: только')
         .replaceAll('Введите nickname', 'Введите имя')
         .replaceAll('Пишите nickname без символа @', 'Пишите имя без символа @')
-        .replaceAll('Nickname не может быть длиннее', 'Имя не может быть длиннее')
+        .replaceAll(
+          'Nickname не может быть длиннее',
+          'Имя не может быть длиннее',
+        )
         .replaceAll('Nickname: только', 'Имя: только');
   }
 
@@ -298,19 +309,12 @@ class ApiClient {
     await _requestJson(
       'POST',
       '/api/push/devices',
-      body: {
-        'token': token,
-        'platform': platform,
-      },
+      body: {'token': token, 'platform': platform},
     );
   }
 
   Future<void> unregisterPushDevice(String token) async {
-    await _requestJson(
-      'DELETE',
-      '/api/push/devices',
-      body: {'token': token},
-    );
+    await _requestJson('DELETE', '/api/push/devices', body: {'token': token});
   }
 
   // ==========================================
@@ -432,11 +436,7 @@ class ApiClient {
     await _requestJson('DELETE', '/api/chats/$chatId/members/$userId');
   }
 
-  Future<Chat> updateChat(
-    int chatId, {
-    String? name,
-    UploadData? file,
-  }) async {
+  Future<Chat> updateChat(int chatId, {String? name, UploadData? file}) async {
     final fields = <String, String>{};
     if (name != null) fields['name'] = name;
     final data = await _requestMultipart(
@@ -463,11 +463,7 @@ class ApiClient {
     return _list(data).map(Message.fromJson).toList();
   }
 
-  Future<Message> sendMessage(
-    int chatId,
-    String text, {
-    int? replyToId,
-  }) async {
+  Future<Message> sendMessage(int chatId, String text, {int? replyToId}) async {
     final body = <String, dynamic>{'chat_id': chatId, 'text': text};
     if (replyToId != null) body['reply_to_id'] = replyToId;
     final data = await _requestJson('POST', '/api/messages', body: body);
@@ -580,6 +576,36 @@ class ApiClient {
       '/api/chats/$chatId/read',
       body: {'message_id': messageId},
     );
+  }
+
+  /// Список участников, прочитавших своё сообщение (только для отправителя).
+  Future<MessageReaders> getMessageReaders(int messageId) async {
+    final data = await _requestJson('GET', '/api/messages/$messageId/readers');
+    return MessageReaders.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Ставит, заменяет или снимает реакцию текущего пользователя.
+  Future<ReactionToggleResult> toggleReaction(
+    int messageId,
+    String emoji,
+  ) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/messages/$messageId/reaction',
+      body: {'emoji': emoji},
+    );
+    return ReactionToggleResult.fromJson(
+      Map<String, dynamic>.from(data as Map),
+    );
+  }
+
+  /// Кто поставил реакции: сводка и авторы (кроме каналов и «Избранного»).
+  Future<MessageReactions> getMessageReactions(int messageId) async {
+    final data = await _requestJson(
+      'GET',
+      '/api/messages/$messageId/reactions',
+    );
+    return MessageReactions.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   Future<bool> ping() async {

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'designs.dart';
+import 'reactions.dart';
 
 /// Сессия: адрес сервера, JWT и данные пользователя.
 ///
@@ -26,6 +27,7 @@ class Session extends ChangeNotifier {
   static const String _kScale = 'messenger_ui_scale';
   static const String _kCompactChats = 'messenger_compact_chats';
   static const String _kNotificationsEnabled = 'messenger_notifications';
+  static const String _kQuickReaction = 'messenger_quick_reaction';
 
   SharedPreferences? _prefs;
 
@@ -43,6 +45,7 @@ class Session extends ChangeNotifier {
   int _uiScalePercent = 100;
   bool _compactChats = false;
   bool _notificationsEnabled = true;
+  String _quickReaction = defaultQuickReaction;
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
@@ -58,6 +61,7 @@ class Session extends ChangeNotifier {
   double get uiScale => _uiScalePercent / 100;
   bool get compactChats => _compactChats;
   bool get notificationsEnabled => _notificationsEnabled;
+  String get quickReaction => _quickReaction;
 
   Map<String, dynamic> optionsFor(String designId) {
     final saved = _designOptions[designId];
@@ -91,10 +95,10 @@ class Session extends ChangeNotifier {
     _wallpaperUrl = _emptyToNull(prefs.getString(_kWallpaper));
     _design = designById(prefs.getString(_kDesign) ?? 'classic').id;
     _designOptions = _decodeDesignOptions(prefs.getString(_kDesignOptions));
-    _uiScalePercent =
-        (prefs.getInt(_kScale) ?? 100).clamp(85, 150).toInt();
+    _uiScalePercent = (prefs.getInt(_kScale) ?? 100).clamp(85, 150).toInt();
     _compactChats = prefs.getBool(_kCompactChats) ?? false;
     _notificationsEnabled = prefs.getBool(_kNotificationsEnabled) ?? true;
+    _quickReaction = resolveQuickReaction(prefs.getString(_kQuickReaction));
   }
 
   static Map<String, Map<String, dynamic>> _decodeDesignOptions(String? raw) {
@@ -248,6 +252,15 @@ class Session extends ChangeNotifier {
   Future<void> setNotificationsEnabled(bool value) async {
     _notificationsEnabled = value;
     await _prefs?.setBool(_kNotificationsEnabled, value);
+    notifyListeners();
+  }
+
+  /// Эмодзи для двойного нажатия по сообщению.
+  Future<void> setQuickReaction(String emoji) async {
+    final normalized = normalizeReactionEmoji(emoji);
+    if (!reactionEmojis.contains(normalized)) return;
+    _quickReaction = normalized;
+    await _prefs?.setString(_kQuickReaction, _quickReaction);
     notifyListeners();
   }
 

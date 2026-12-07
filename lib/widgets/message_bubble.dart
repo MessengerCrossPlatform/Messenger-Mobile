@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/message.dart';
+import '../models/message_reaction.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -12,12 +13,25 @@ class MessageBubble extends StatelessWidget {
   final bool isChannel;
   final bool selectionMode;
   final bool selected;
+
   /// Полные ссылки на все картинки сообщения по порядку.
   final List<String> imageUrls;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
+
   /// Нажатие на картинку: индекс в [imageUrls].
   final ValueChanged<int>? onImageTap;
+
+  /// Можно ли ставить реакции: в канале — только подписчикам и владельцу.
+  final bool canReact;
+  final ValueChanged<String>? onReactionTap;
+  final ValueChanged<String>? onReactionLongPress;
+
+  /// Двойное нажатие по пузырю — быстрая реакция.
+  final VoidCallback? onDoubleTap;
+
+  /// Нажатие на галочки — список прочитавших.
+  final VoidCallback? onStatusTap;
 
   const MessageBubble({
     super.key,
@@ -32,6 +46,11 @@ class MessageBubble extends StatelessWidget {
     this.onLongPress,
     this.onTap,
     this.onImageTap,
+    this.canReact = false,
+    this.onReactionTap,
+    this.onReactionLongPress,
+    this.onDoubleTap,
+    this.onStatusTap,
   });
 
   @override
@@ -40,8 +59,7 @@ class MessageBubble extends StatelessWidget {
     final style = AppTheme.styleOf(context);
     final dark = AppTheme.isDark(context);
     final bubbleColor = isMine ? style.bubbleMine : style.bubbleOther;
-    final textColor =
-        isMine ? style.bubbleMineText : style.bubbleOtherText;
+    final textColor = isMine ? style.bubbleMineText : style.bubbleOtherText;
     final secondaryColor = isMine
         ? textColor.withValues(alpha: 0.70)
         : AppTheme.subtleText(context);
@@ -58,27 +76,26 @@ class MessageBubble extends StatelessWidget {
     final hasImage = imageUrls.isNotEmpty && !message.isDeleted;
     final text = message.isDeleted ? null : message.text;
     final showQuote = !message.isDeleted && message.hasReply;
-    final showForwarded = !message.isDeleted &&
+    final showForwarded =
+        !message.isDeleted &&
         message.forwardedFromNickname != null &&
         message.forwardedFromNickname!.isNotEmpty;
 
     final quoteBackground = isMine
         ? Colors.black.withValues(alpha: 0.17)
         : (dark
-            ? Colors.white.withValues(alpha: 0.06)
-            : Colors.black.withValues(alpha: 0.04));
-    final quoteAccent = isMine ? textColor.withValues(alpha: 0.7) : scheme.primary;
+              ? Colors.white.withValues(alpha: 0.06)
+              : Colors.black.withValues(alpha: 0.04));
+    final quoteAccent = isMine
+        ? textColor.withValues(alpha: 0.7)
+        : scheme.primary;
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(
-        isMine ? 52 : 10,
-        2,
-        isMine ? 10 : 52,
-        2,
-      ),
+      padding: EdgeInsets.fromLTRB(isMine ? 52 : 10, 2, isMine ? 10 : 52, 2),
       child: Row(
-        mainAxisAlignment:
-            isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isMine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (selectionMode) ...[
@@ -97,6 +114,7 @@ class MessageBubble extends StatelessWidget {
               child: GestureDetector(
                 onLongPress: onLongPress,
                 onTap: selectionMode ? onTap : null,
+                onDoubleTap: selectionMode ? null : onDoubleTap,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
                   decoration: BoxDecoration(
@@ -104,30 +122,28 @@ class MessageBubble extends StatelessWidget {
                     borderRadius: radius,
                     border: selected
                         ? Border.all(
-                            color: isMine
-                                ? textColor
-                                : scheme.primary,
+                            color: isMine ? textColor : scheme.primary,
                             width: 2,
                           )
                         : (style.bubbleBorderWidth > 0
-                            ? Border.all(
-                                color: style.bubbleBorder ?? style.divider,
-                                width: style.bubbleBorderWidth,
-                              )
-                            : null),
+                              ? Border.all(
+                                  color: style.bubbleBorder ?? style.divider,
+                                  width: style.bubbleBorderWidth,
+                                )
+                              : null),
                     boxShadow: style.bubbleShadow.isNotEmpty
                         ? style.bubbleShadow
                         : (isMine
-                            ? null
-                            : [
-                                BoxShadow(
-                                  color: Colors.black.withValues(
-                                    alpha: dark ? 0.16 : 0.05,
+                              ? null
+                              : [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(
+                                      alpha: dark ? 0.16 : 0.05,
+                                    ),
+                                    blurRadius: 10,
+                                    offset: const Offset(0, 2),
                                   ),
-                                  blurRadius: 10,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]),
+                                ]),
                   ),
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(
@@ -311,6 +327,25 @@ class MessageBubble extends StatelessWidget {
                               ],
                             ),
                           ),
+                        if (message.reactions.isNotEmpty && !message.isDeleted)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              hasImage ? 8 : 0,
+                              6,
+                              hasImage ? 8 : 0,
+                              0,
+                            ),
+                            child: _ReactionsBar(
+                              reactions: message.reactions,
+                              isMine: isMine,
+                              dark: dark,
+                              textColor: textColor,
+                              secondaryColor: secondaryColor,
+                              canReact: canReact,
+                              onTap: onReactionTap,
+                              onLongPress: onReactionLongPress,
+                            ),
+                          ),
                         Padding(
                           padding: EdgeInsets.fromLTRB(
                             hasImage ? 8 : 0,
@@ -341,9 +376,16 @@ class MessageBubble extends StatelessWidget {
                               ],
                               if (showStatus && !message.isDeleted) ...[
                                 const SizedBox(width: 4),
-                                _StatusIcon(
-                                  status: message.status,
-                                  fallbackColor: secondaryColor,
+                                GestureDetector(
+                                  onTap: onStatusTap,
+                                  behavior: HitTestBehavior.opaque,
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(2),
+                                    child: _StatusIcon(
+                                      status: message.status,
+                                      fallbackColor: secondaryColor,
+                                    ),
+                                  ),
                                 ),
                               ],
                               if (isChannel) ...[
@@ -460,11 +502,12 @@ class _MessageImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final imageWidth = width ??
-        clampDouble(MediaQuery.sizeOf(context).width * 0.62, 170, 270);
+    final imageWidth =
+        width ?? clampDouble(MediaQuery.sizeOf(context).width * 0.62, 170, 270);
     final placeholderHeight = height ?? 190;
-    final placeholderColor =
-        dark ? const Color(0xFF262B38) : const Color(0xFFEDEFF5);
+    final placeholderColor = dark
+        ? const Color(0xFF262B38)
+        : const Color(0xFFEDEFF5);
 
     return Image.network(
       url,
@@ -486,7 +529,7 @@ class _MessageImage extends StatelessWidget {
               strokeWidth: 2.4,
               value: progress.expectedTotalBytes != null
                   ? progress.cumulativeBytesLoaded /
-                      progress.expectedTotalBytes!
+                        progress.expectedTotalBytes!
                   : null,
             ),
           ),
@@ -539,6 +582,127 @@ class _StatusIcon extends StatelessWidget {
       isDelivered ? Icons.done_all_rounded : Icons.done_rounded,
       size: 15,
       color: isRead ? const Color(0xFF9BD9FF) : fallbackColor,
+    );
+  }
+}
+
+/// Полоса реакций под текстом сообщения.
+class _ReactionsBar extends StatelessWidget {
+  final List<MessageReaction> reactions;
+  final bool isMine;
+  final bool dark;
+  final Color textColor;
+  final Color secondaryColor;
+  final bool canReact;
+  final ValueChanged<String>? onTap;
+  final ValueChanged<String>? onLongPress;
+
+  const _ReactionsBar({
+    required this.reactions,
+    required this.isMine,
+    required this.dark,
+    required this.textColor,
+    required this.secondaryColor,
+    required this.canReact,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 5,
+      runSpacing: 5,
+      children: [
+        for (final reaction in reactions)
+          _ReactionPill(
+            reaction: reaction,
+            isMine: isMine,
+            dark: dark,
+            textColor: textColor,
+            secondaryColor: secondaryColor,
+            canTap: canReact && onTap != null,
+            onTap: onTap == null ? null : () => onTap!(reaction.emoji),
+            onLongPress: onLongPress == null
+                ? null
+                : () => onLongPress!(reaction.emoji),
+          ),
+      ],
+    );
+  }
+}
+
+class _ReactionPill extends StatelessWidget {
+  final MessageReaction reaction;
+  final bool isMine;
+  final bool dark;
+  final Color textColor;
+  final Color secondaryColor;
+  final bool canTap;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  const _ReactionPill({
+    required this.reaction,
+    required this.isMine,
+    required this.dark,
+    required this.textColor,
+    required this.secondaryColor,
+    required this.canTap,
+    this.onTap,
+    this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final active = reaction.reacted;
+    final background = active
+        ? scheme.primary.withValues(alpha: isMine ? 0.34 : 0.16)
+        : (isMine
+              ? Colors.black.withValues(alpha: 0.16)
+              : Colors.black.withValues(alpha: dark ? 0.22 : 0.06));
+    final border = active
+        ? scheme.primary
+        : (isMine
+              ? Colors.white.withValues(alpha: 0.24)
+              : Colors.black.withValues(alpha: 0.10));
+    final countColor = isMine
+        ? textColor.withValues(alpha: 0.86)
+        : (active ? scheme.primary : secondaryColor);
+
+    return GestureDetector(
+      onTap: canTap ? onTap : null,
+      onLongPress: onLongPress,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 140),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(
+          color: background,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: border, width: active ? 1.4 : 1),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              reaction.emoji,
+              style: const TextStyle(fontSize: 13.5, height: 1.2),
+            ),
+            const SizedBox(width: 4),
+            Text(
+              '${reaction.count}',
+              style: TextStyle(
+                fontSize: 11.5,
+                height: 1.2,
+                fontWeight: active ? FontWeight.w700 : FontWeight.w500,
+                color: countColor,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

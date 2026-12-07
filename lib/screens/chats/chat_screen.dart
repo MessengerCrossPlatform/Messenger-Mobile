@@ -7,18 +7,23 @@ import 'package:provider/provider.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/image_picker_helper.dart';
+import '../../core/reactions.dart';
 import '../../core/realtime.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../models/chat.dart';
 import '../../models/message.dart';
+import '../../models/message_reaction.dart';
 import '../../models/message_removal.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/chat_background.dart';
 import '../../widgets/composer_attachments.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/message_bubble.dart';
+import '../../widgets/message_readers_sheet.dart';
+import '../../widgets/message_reactions_sheet.dart';
+import '../../widgets/reaction_choice.dart';
 import '../viewer/image_viewer_screen.dart';
 import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
@@ -72,6 +77,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   final Set<int> _selected = <int>{};
 
   final Map<int, _TypingUser> _typing = <int, _TypingUser>{};
+  final Set<int> _reactionPending = <int>{};
 
   StreamSubscription<Map<String, dynamic>>? _eventsSub;
   int _lastDelivered = 0;
@@ -278,8 +284,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _onScroll() {
     if (!_scroll.hasClients) return;
-    if (_scroll.position.pixels >=
-        _scroll.position.maxScrollExtent - 300) {
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 300) {
       _loadOlder();
     }
   }
@@ -324,6 +329,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       case 'message_deleted':
         _handleDeleted(event);
         break;
+      case 'message_reactions':
+        _handleReactions(event);
+        break;
       case 'chat_updated':
         _loadChatInfo();
         break;
@@ -367,19 +375,51 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     final delivered = _asInt(event['last_delivered_message_id']) ?? 0;
     final read = _asInt(event['last_read_message_id']) ?? 0;
-    if (delivered <= _lastDelivered && read <= _lastRead) return;
+    final receipts = _receiptsFrom(event['receipts']);
+    // Старый сервер присылает только агрегированные отметки — их хватает,
+    // чтобы обновить галочки, но не счётчик прочитавших.
+    if (receipts == null && delivered <= _lastDelivered && read <= _lastRead) {
+      return;
+    }
     if (delivered > _lastDelivered) _lastDelivered = delivered;
     if (read > _lastRead) _lastRead = read;
 
     setState(() {
       for (var index = 0; index < _messages.length; index++) {
         final message = _messages[index];
-        if (message.senderId != _session.userId) continue;
-        _messages[index] = message.withStatusFrom(
-          deliveredTo: _lastDelivered,
-          readTo: _lastRead,
-        );
+        if (message.senderId != _session.userId || message.isDeleted) {
+          continue;
+        }
+        _messages[index] = receipts != null
+            ? message.withReceipts(receipts)
+            : message.withStatusFrom(
+                deliveredTo: _lastDelivered,
+                readTo: _lastRead,
+              );
       }
+    });
+  }
+
+  /// Точные отметки участников из события `status`; null — сервер их не прислал.
+  List<Map<String, dynamic>>? _receiptsFrom(dynamic raw) {
+    if (raw is! List) return null;
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  }
+
+  void _handleReactions(Map<String, dynamic> event) {
+    final chatId = _asInt(event['chat_id']);
+    if (chatId != widget.chatId) return;
+    final messageId = _asInt(event['message_id']);
+    if (messageId == null) return;
+
+    final index = _messages.indexWhere((message) => message.id == messageId);
+    if (index < 0) return;
+    final reactions = MessageReaction.parse(event['reactions']);
+    setState(() {
+      _messages[index] = _messages[index].withReactionsFrom(reactions);
     });
   }
 
@@ -424,7 +464,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final updated = Message.fromJson(event);
     final index = _messages.indexWhere((message) => message.id == updated.id);
     if (index < 0) return;
-    setState(() => _messages[index] = updated);
+    // В событии правки нет отметки «моя реакция» — сохраняем её.
+    setState(
+      () => _messages[index] = updated.withReactionsFrom(updated.reactions),
+    );
   }
 
   void _handleDeleted(Map<String, dynamic> event) {
@@ -497,9 +540,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final text = _input.text.trim();
     final editing = _editing;
     final attachments = List<LocalImage>.from(_attachments);
-    if (text.isEmpty &&
-        attachments.isEmpty &&
-        !(editing?.hasImage ?? false)) {
+    if (text.isEmpty && attachments.isEmpty && !(editing?.hasImage ?? false)) {
       return;
     }
 
@@ -630,9 +671,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     final current = _attachments[index];
     final edited = await Navigator.of(context).push<UploadData>(
-      MaterialPageRoute(
-        builder: (_) => PhotoEditorScreen(image: current),
-      ),
+      MaterialPageRoute(builder: (_) => PhotoEditorScreen(image: current)),
     );
     if (edited == null || !mounted) return;
 
@@ -653,72 +692,127 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _showMessageActions(Message message) async {
     final mine = message.senderId == _session.userId;
-    final canEdit = mine &&
-        !message.isDeleted &&
-        message.forwardedFromNickname == null;
+    final canEdit =
+        mine && !message.isDeleted && message.forwardedFromNickname == null;
     final canDelete = mine && !message.isDeleted;
-    final canCopy = !message.isDeleted &&
-        (message.text?.trim().isNotEmpty ?? false);
+    final canCopy =
+        !message.isDeleted && (message.text?.trim().isNotEmpty ?? false);
     final canReply = !_isChannel && !message.isDeleted;
+    final canReact = _canReactMessage(message);
+    final reactionsTotal = message.reactions.fold<int>(
+      0,
+      (sum, item) => sum + item.count,
+    );
+    final canInspectReactions =
+        !_isFavorites &&
+        !_isChannel &&
+        !message.isDeleted &&
+        reactionsTotal > 0;
+    final canInspectReaders =
+        mine && !_isFavorites && !_isChannel && !message.isDeleted;
 
     final action = await showModalBottomSheet<String>(
       context: context,
       builder: (sheetContext) {
         return SafeArea(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (canReply)
-                _sheetItem(
-                  sheetContext,
-                  Icons.reply_rounded,
-                  'Ответить',
-                  'reply',
-                ),
-              if (canCopy)
-                _sheetItem(
-                  sheetContext,
-                  Icons.copy_rounded,
-                  'Копировать текст',
-                  'copy',
-                ),
-              if (!message.isDeleted)
-                _sheetItem(
-                  sheetContext,
-                  Icons.forward_rounded,
-                  'Переслать',
-                  'forward',
-                ),
-              if (canEdit)
-                _sheetItem(
-                  sheetContext,
-                  Icons.edit_outlined,
-                  'Изменить',
-                  'edit',
-                ),
-              if (canDelete)
-                _sheetItem(
-                  sheetContext,
-                  Icons.delete_outline_rounded,
-                  'Удалить',
-                  'delete',
-                  destructive: true,
-                ),
-              if (!message.isDeleted)
-                _sheetItem(
-                  sheetContext,
-                  Icons.checklist_rounded,
-                  'Выбрать',
-                  'select',
-                ),
-              const SizedBox(height: 8),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (canReact)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        for (final emoji in reactionEmojis)
+                          Expanded(
+                            child: Center(
+                              child: ReactionChoice(
+                                emoji: emoji,
+                                active: message.reactions.any(
+                                  (item) => item.reacted && item.emoji == emoji,
+                                ),
+                                onTap: () => Navigator.pop(
+                                  sheetContext,
+                                  'reaction:$emoji',
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (canReply)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.reply_rounded,
+                    'Ответить',
+                    'reply',
+                  ),
+                if (canCopy)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.copy_rounded,
+                    'Копировать текст',
+                    'copy',
+                  ),
+                if (!message.isDeleted)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.forward_rounded,
+                    'Переслать',
+                    'forward',
+                  ),
+                if (canInspectReactions)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.emoji_emotions_outlined,
+                    'Реакции ($reactionsTotal)',
+                    'reactions',
+                  ),
+                if (canInspectReaders)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.done_all_rounded,
+                    'Прочитали (${message.readByCount})',
+                    'readers',
+                  ),
+                if (canEdit)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.edit_outlined,
+                    'Изменить',
+                    'edit',
+                  ),
+                if (canDelete)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.delete_outline_rounded,
+                    'Удалить',
+                    'delete',
+                    destructive: true,
+                  ),
+                if (!message.isDeleted)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.checklist_rounded,
+                    'Выбрать',
+                    'select',
+                  ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
         );
       },
     );
 
     if (!mounted || action == null) return;
+    if (action.startsWith('reaction:')) {
+      await _toggleReaction(message, action.substring('reaction:'.length));
+      return;
+    }
     switch (action) {
       case 'reply':
         _startReply(message);
@@ -728,6 +822,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         break;
       case 'forward':
         await _forwardMessages(<int>[message.id]);
+        break;
+      case 'reactions':
+        await _showReactionDetails(message);
+        break;
+      case 'readers':
+        await _showReaders(message);
         break;
       case 'edit':
         _startEdit(message);
@@ -746,6 +846,81 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  bool _canReactMessage(Message message) {
+    if (_isFavorites || message.isDeleted) return false;
+    if (!_isChannel) return true;
+    return _isOwner || (_chat?.isSubscribed ?? false);
+  }
+
+  Future<void> _toggleReaction(Message message, String emoji) async {
+    if (!_canReactMessage(message) || _reactionPending.contains(message.id)) {
+      return;
+    }
+    final normalized = normalizeReactionEmoji(emoji);
+    if (!reactionEmojis.contains(normalized)) return;
+
+    setState(() => _reactionPending.add(message.id));
+    try {
+      final result = await _api.toggleReaction(message.id, normalized);
+      if (!mounted) return;
+      setState(() {
+        final index = _messages.indexWhere(
+          (item) => item.id == result.messageId,
+        );
+        if (index < 0) return;
+        _messages[index] = _messages[index].copyWith(
+          reactions: result.reactions,
+        );
+      });
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) {
+        setState(() => _reactionPending.remove(message.id));
+      }
+    }
+  }
+
+  Future<void> _showReaders(Message message) async {
+    if (message.isDeleted || _isFavorites || _isChannel) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MessageReadersSheet(
+        api: _api,
+        messageId: message.id,
+        onLoaded: (count) {
+          if (!mounted) return;
+          final index = _messages.indexWhere((item) => item.id == message.id);
+          if (index < 0) return;
+          if (_messages[index].readByCount == count) return;
+          setState(() {
+            _messages[index] = _messages[index].copyWith(readByCount: count);
+          });
+        },
+      ),
+    );
+  }
+
+  Future<void> _showReactionDetails(
+    Message message, {
+    String? initialEmoji,
+  }) async {
+    if (message.isDeleted || _isFavorites || _isChannel) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => MessageReactionsSheet(
+        api: _api,
+        messageId: message.id,
+        initialFilter: initialEmoji,
+      ),
+    );
+  }
+
   Widget _sheetItem(
     BuildContext sheetContext,
     IconData icon,
@@ -753,8 +928,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     String value, {
     bool destructive = false,
   }) {
-    final color =
-        destructive ? Theme.of(context).colorScheme.error : null;
+    final color = destructive ? Theme.of(context).colorScheme.error : null;
     return ListTile(
       leading: Icon(icon, color: color),
       title: Text(label, style: TextStyle(color: color)),
@@ -788,8 +962,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       // заменой картинки сообщения.
       _attachments.clear();
       _input.text = text;
-      _input.selection =
-          TextSelection.collapsed(offset: _input.text.length);
+      _input.selection = TextSelection.collapsed(offset: _input.text.length);
       _sendEnabled = text.trim().isNotEmpty || message.hasImage;
     });
     _inputFocus.requestFocus();
@@ -840,9 +1013,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _forwardMessages(List<int> ids) async {
     if (ids.isEmpty) return;
     final result = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => ForwardScreen(messageIds: ids),
-      ),
+      MaterialPageRoute(builder: (_) => ForwardScreen(messageIds: ids)),
     );
     if (!mounted) return;
     if (result == true) {
@@ -858,9 +1029,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       title: ids.length == 1 ? 'Удалить сообщение?' : 'Удалить сообщения?',
       message: ids.length == 1
           ? 'В чате останется заглушка «Сообщение удалено». '
-              'Из «Избранного» копия исчезнет совсем.'
+                'Из «Избранного» копия исчезнет совсем.'
           : 'Выбранные сообщения будут удалены. '
-              'В чате останутся заглушки, из «Избранного» копии исчезнут.',
+                'В чате останутся заглушки, из «Избранного» копии исчезнут.',
       confirmLabel: 'Удалить',
       destructive: true,
     );
@@ -886,8 +1057,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _applyRemovals(List<MessageRemoval> removals) {
     for (final removal in removals) {
-      final index =
-          _messages.indexWhere((message) => message.id == removal.id);
+      final index = _messages.indexWhere((message) => message.id == removal.id);
       if (removal.removed || removal.message == null) {
         if (index >= 0) _messages.removeAt(index);
       } else if (index >= 0) {
@@ -968,9 +1138,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (screen == null) return;
 
-    final result = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => screen!),
-    );
+    final result = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => screen!));
     if (!mounted) return;
     if (result == true) {
       Navigator.of(context).maybePop();
@@ -1073,9 +1242,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     if (chat.isGroup) {
       return Text(
-        chat.membersCount != null
-            ? membersLabel(chat.membersCount!)
-            : 'Группа',
+        chat.membersCount != null ? membersLabel(chat.membersCount!) : 'Группа',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(fontSize: 11.5, color: subtle),
@@ -1181,10 +1348,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               items.add(
                 PopupMenuItem(
                   value: 'info',
-                  child: _menuRow(
-                    Icons.info_outline_rounded,
-                    _infoLabel(chat),
-                  ),
+                  child: _menuRow(Icons.info_outline_rounded, _infoLabel(chat)),
                 ),
               );
             }
@@ -1243,7 +1407,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   PreferredSizeWidget _buildSelectionAppBar() {
     final selected = _selectedMessages;
-    final allMine = selected.isNotEmpty &&
+    final allMine =
+        selected.isNotEmpty &&
         selected.every((message) => message.senderId == _session.userId);
     final hasText = selected.any(
       (message) => message.text?.trim().isNotEmpty ?? false,
@@ -1264,8 +1429,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           ),
         IconButton(
           tooltip: 'Переслать',
-          onPressed:
-              selected.isEmpty ? null : () => _forwardMessages(_selected.toList()),
+          onPressed: selected.isEmpty
+              ? null
+              : () => _forwardMessages(_selected.toList()),
           icon: const Icon(Icons.forward_rounded),
         ),
         if (allMine)
@@ -1352,9 +1518,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         Image.network(
           wallpaper,
           fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => ColoredBox(
-            color: style.chatBackground,
-          ),
+          errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
         ),
         ColoredBox(
           color: dark
@@ -1391,8 +1555,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         message: _isChannel
             ? 'Здесь появятся публикации канала.'
             : _isFavorites
-                ? 'Сохраняйте здесь заметки и пересланные сообщения.'
-                : 'Напишите первое сообщение — собеседник увидит его сразу.',
+            ? 'Сохраняйте здесь заметки и пересланные сообщения.'
+            : 'Напишите первое сообщение — собеседник увидит его сразу.',
       );
     }
 
@@ -1422,8 +1586,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final showDate =
             older == null || !isSameDay(message.createdAt, older.createdAt);
         final mine = message.senderId == _session.userId;
-        final showSender =
-            _isChannel || (_isGroup && !mine);
+        final showSender = _isChannel || (_isGroup && !mine);
+        final canReact = _canReactMessage(message);
 
         return Column(
           mainAxisSize: MainAxisSize.min,
@@ -1438,12 +1602,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               selectionMode: _selectionMode,
               selected: _selected.contains(message.id),
               imageUrls: _mediaUrls(message),
+              canReact: canReact,
+              onReactionTap: (emoji) => _toggleReaction(message, emoji),
+              onReactionLongPress: !_isFavorites && !_isChannel
+                  ? (emoji) =>
+                        _showReactionDetails(message, initialEmoji: emoji)
+                  : null,
+              onDoubleTap: !_selectionMode && canReact
+                  ? () => _toggleReaction(message, _session.quickReaction)
+                  : null,
+              onStatusTap:
+                  mine && !_isFavorites && !_isChannel && !message.isDeleted
+                  ? () => _showReaders(message)
+                  : null,
               onLongPress: _selectionMode || message.isDeleted
                   ? null
                   : () => _showMessageActions(message),
-              onTap: _selectionMode
-                  ? () => _toggleSelected(message)
-                  : null,
+              onTap: _selectionMode ? () => _toggleSelected(message) : null,
               onImageTap: _selectionMode
                   ? (_) => _toggleSelected(message)
                   : (index) => _openImage(message, index),
@@ -1474,8 +1649,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         text: reply.isDeleted
             ? 'Сообщение удалено'
             : (reply.text?.trim().isNotEmpty == true
-                ? reply.text!
-                : (reply.hasImage ? '📷 Изображение' : 'Сообщение')),
+                  ? reply.text!
+                  : (reply.hasImage ? '📷 Изображение' : 'Сообщение')),
         onClose: () => setState(() => _replyingTo = null),
       );
     }
@@ -1521,8 +1696,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 children: [
                   IconButton(
                     tooltip: 'Прикрепить изображение',
-                    onPressed:
-                        _sending || _uploading ? null : _pickAndSendImage,
+                    onPressed: _sending || _uploading
+                        ? null
+                        : _pickAndSendImage,
                     icon: Icon(
                       Icons.add_photo_alternate_outlined,
                       color: subtle,
@@ -1681,9 +1857,7 @@ class _ComposerBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: scheme.primary.withValues(alpha: 0.09),
         borderRadius: BorderRadius.circular(11),
-        border: Border(
-          left: BorderSide(color: scheme.primary, width: 3),
-        ),
+        border: Border(left: BorderSide(color: scheme.primary, width: 3)),
       ),
       child: Row(
         children: [
