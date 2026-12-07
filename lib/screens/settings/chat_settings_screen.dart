@@ -3,9 +3,11 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/image_picker_helper.dart';
+import '../../core/reactions.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../widgets/empty_state.dart';
+import '../../widgets/reaction_choice.dart';
 
 class ChatSettingsScreen extends StatefulWidget {
   const ChatSettingsScreen({super.key});
@@ -89,8 +91,8 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   forced == null
                       ? 'Применяется сразу ко всем экранам.'
                       : 'Дизайн «${session.design.name}» использует '
-                          '${forced == Brightness.dark ? 'тёмную' : 'светлую'} '
-                          'тему. Выберите «Классику», чтобы переключать вручную.',
+                            '${forced == Brightness.dark ? 'тёмную' : 'светлую'} '
+                            'тему. Выберите «Классику», чтобы переключать вручную.',
                   style: TextStyle(fontSize: 12, height: 1.4, color: subtle),
                 ),
                 if (forced == null) ...[
@@ -158,8 +160,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                               alignment: Alignment.center,
                               child: Text(
                                 'Не удалось загрузить обои',
-                                style:
-                                    TextStyle(fontSize: 12.5, color: subtle),
+                                style: TextStyle(fontSize: 12.5, color: subtle),
                               ),
                             ),
                           ),
@@ -170,8 +171,9 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   children: [
                     Expanded(
                       child: FilledButton.tonalIcon(
-                        onPressed:
-                            _uploadingWallpaper ? null : _uploadWallpaper,
+                        onPressed: _uploadingWallpaper
+                            ? null
+                            : _uploadWallpaper,
                         icon: _uploadingWallpaper
                             ? const SizedBox(
                                 width: 17,
@@ -197,6 +199,38 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                         ),
                       ),
                     ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          _SettingsCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Быстрая реакция',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  'Эмодзи, которое ставится двойным нажатием по сообщению. '
+                  'Остальные реакции доступны из меню сообщения.',
+                  style: TextStyle(fontSize: 12, height: 1.4, color: subtle),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final emoji in reactionEmojis)
+                      ReactionChoice(
+                        emoji: emoji,
+                        active: session.quickReaction == emoji,
+                        onTap: () => session.setQuickReaction(emoji),
+                        size: 42,
+                      ),
                   ],
                 ),
               ],
@@ -294,8 +328,8 @@ class _ThemeOption extends StatelessWidget {
             color: selected
                 ? scheme.primary
                 : (AppTheme.isDark(context)
-                    ? Colors.white.withValues(alpha: 0.07)
-                    : const Color(0xFFE4E7EF)),
+                      ? Colors.white.withValues(alpha: 0.07)
+                      : const Color(0xFFE4E7EF)),
             width: selected ? 1.6 : 1,
           ),
         ),
@@ -313,8 +347,7 @@ class _ThemeOption extends StatelessWidget {
               style: TextStyle(
                 fontSize: 13.5,
                 fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                color:
-                    selected ? scheme.primary : AppTheme.subtleText(context),
+                color: selected ? scheme.primary : AppTheme.subtleText(context),
               ),
             ),
           ],

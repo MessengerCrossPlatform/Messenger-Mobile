@@ -1,0 +1,95 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:messenger/models/message.dart';
+import 'package:messenger/models/message_reaction.dart';
+import 'package:messenger/widgets/message_bubble.dart';
+
+void main() {
+  Message message({String status = 'read'}) => Message(
+        id: 10,
+        chatId: 2,
+        senderId: 3,
+        text: 'Привет',
+        createdAt: DateTime(2026, 12, 7, 10),
+        status: status,
+        readByCount: 1,
+        reactions: const <MessageReaction>[
+          MessageReaction(
+            emoji: '❤️',
+            count: 2,
+            reacted: true,
+            reactedKnown: true,
+          ),
+          MessageReaction(emoji: '👍', count: 1),
+        ],
+      );
+
+  Future<void> pumpBubble(
+    WidgetTester tester, {
+    Message? data,
+    ValueChanged<String>? onReactionTap,
+    ValueChanged<String>? onReactionLongPress,
+    VoidCallback? onDoubleTap,
+    VoidCallback? onStatusTap,
+  }) {
+    return tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: MessageBubble(
+            message: data ?? message(),
+            isMine: true,
+            showStatus: true,
+            canReact: true,
+            onReactionTap: onReactionTap,
+            onReactionLongPress: onReactionLongPress,
+            onDoubleTap: onDoubleTap,
+            onStatusTap: onStatusTap,
+          ),
+        ),
+      ),
+    );
+  }
+
+  testWidgets('показывает реакции и переключает их нажатием', (tester) async {
+    String? tapped;
+    await pumpBubble(tester, onReactionTap: (emoji) => tapped = emoji);
+
+    expect(find.text('❤️'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('👍'), findsOneWidget);
+
+    await tester.tap(find.text('👍'));
+    expect(tapped, '👍');
+  });
+
+  testWidgets('долгое нажатие открывает авторов реакции', (tester) async {
+    String? inspected;
+    await pumpBubble(
+      tester,
+      onReactionLongPress: (emoji) => inspected = emoji,
+    );
+
+    await tester.longPress(find.text('❤️'));
+    expect(inspected, '❤️');
+  });
+
+  testWidgets('двойное нажатие вызывает быструю реакцию', (tester) async {
+    var quick = 0;
+    await pumpBubble(tester, onDoubleTap: () => quick += 1);
+
+    await tester.tap(find.text('Привет'));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.text('Привет'));
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(quick, 1);
+  });
+
+  testWidgets('нажатие на галочки открывает прочитавших', (tester) async {
+    var opened = 0;
+    await pumpBubble(tester, onStatusTap: () => opened += 1);
+
+    await tester.tap(find.byIcon(Icons.done_all_rounded));
+    expect(opened, 1);
+  });
+}
