@@ -12,12 +12,14 @@ class ChatTile extends StatelessWidget {
   final Chat chat;
   final bool online;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const ChatTile({
     super.key,
     required this.chat,
     required this.online,
     required this.onTap,
+    this.onLongPress,
   });
 
   @override
@@ -32,6 +34,7 @@ class ChatTile extends StatelessWidget {
 
     return InkWell(
       onTap: onTap,
+      onLongPress: onLongPress,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: EdgeInsets.symmetric(
@@ -59,6 +62,14 @@ class ChatTile extends StatelessWidget {
                     children: [
                       if (chat.isChannel) ...[
                         Icon(Icons.campaign_outlined, size: 16, color: subtle),
+                        const SizedBox(width: 4),
+                      ],
+                      if (chat.isPinned) ...[
+                        Icon(
+                          Icons.push_pin_rounded,
+                          size: 14,
+                          color: scheme.primary,
+                        ),
                         const SizedBox(width: 4),
                       ],
                       Expanded(
@@ -99,8 +110,8 @@ class ChatTile extends StatelessWidget {
                             fontSize: 13.5,
                             color: hasUnread
                                 ? (AppTheme.isDark(context)
-                                    ? const Color(0xFFC9CEDA)
-                                    : const Color(0xFF444A58))
+                                      ? const Color(0xFFC9CEDA)
+                                      : const Color(0xFF444A58))
                                 : subtle,
                             fontWeight: hasUnread
                                 ? FontWeight.w500

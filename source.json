@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.4",
-      "versionDate": "2026-12-07T13:15:23Z",
-      "versionDescription": "Обновление Messenger 1.1.4 (build 7): реакции на сообщения с быстрой реакцией двойным нажатием и список прочитавших сообщение.",
+      "version": "1.1.5",
+      "versionDate": "2026-12-08T15:50:27Z",
+      "versionDescription": "Обновление Messenger 1.1.5 (build 8): закрепление чатов и сообщений, удаление чатов из списка и полоса закреплённого сообщения над перепиской.",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 8752153,
+      "size": 8762227,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]

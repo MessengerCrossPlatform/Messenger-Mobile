@@ -374,6 +374,14 @@ class MessageBubble extends StatelessWidget {
                                   ),
                                 ),
                               ],
+                              if (message.isPinned && !message.isDeleted) ...[
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.push_pin_rounded,
+                                  size: 12,
+                                  color: secondaryColor,
+                                ),
+                              ],
                               if (showStatus && !message.isDeleted) ...[
                                 const SizedBox(width: 4),
                                 GestureDetector(

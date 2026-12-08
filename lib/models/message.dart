@@ -20,6 +20,9 @@ class Message {
   final bool isDeleted;
   final String status;
 
+  /// Закреплено ли сообщение в чате: одновременно не больше одного.
+  final bool isPinned;
+
   /// Сколько активных получателей прочли своё сообщение (в группе — хотя бы один).
   final int readByCount;
   final int viewsCount;
@@ -43,6 +46,7 @@ class Message {
     this.forwardedFromNickname,
     this.isDeleted = false,
     this.status = 'sent',
+    this.isPinned = false,
     this.readByCount = 0,
     this.viewsCount = 0,
     this.reactions = const <MessageReaction>[],
@@ -66,6 +70,7 @@ class Message {
       forwardedFromNickname: jsonString(json['forwarded_from_nickname']),
       isDeleted: deleted,
       status: jsonString(json['status']) ?? 'sent',
+      isPinned: !deleted && jsonBool(json['is_pinned']),
       readByCount: deleted ? 0 : (jsonInt(json['read_by_count']) ?? 0),
       viewsCount: jsonInt(json['views_count']) ?? 0,
       reactions: deleted
@@ -109,6 +114,7 @@ class Message {
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
+    bool? isPinned,
     int? readByCount,
     int? viewsCount,
     List<MessageReaction>? reactions,
@@ -130,6 +136,7 @@ class Message {
       forwardedFromNickname: forwardedFromNickname,
       isDeleted: isDeleted ?? this.isDeleted,
       status: status ?? this.status,
+      isPinned: isPinned ?? this.isPinned,
       readByCount: readByCount ?? this.readByCount,
       viewsCount: viewsCount ?? this.viewsCount,
       reactions: reactions ?? this.reactions,

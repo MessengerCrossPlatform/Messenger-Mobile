@@ -418,6 +418,29 @@ class ApiClient {
     return Chat.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
+  /// Закрепление чата: личная настройка, порядок меняется только у меня.
+  Future<void> pinChat(int chatId) async {
+    await _requestJson('POST', '/api/chats/$chatId/pin');
+  }
+
+  Future<void> unpinChat(int chatId) async {
+    await _requestJson('DELETE', '/api/chats/$chatId/pin');
+  }
+
+  /// Убирает чат из списка. Новое сообщение вернёт его обратно.
+  Future<void> deleteChat(int chatId) async {
+    await _requestJson('DELETE', '/api/chats/$chatId');
+  }
+
+  /// Закреплённое сообщение чата или null, если ничего не закреплено.
+  Future<Message?> getPinnedMessage(int chatId) async {
+    final data = await _requestJson('GET', '/api/chats/$chatId/pinned');
+    if (data is! Map) return null;
+    final raw = data['message'];
+    if (raw is! Map) return null;
+    return Message.fromJson(Map<String, dynamic>.from(raw));
+  }
+
   Future<List<ChatMember>> getChatMembers(int chatId) async {
     final data = await _requestJson('GET', '/api/chats/$chatId/members');
     return _list(data).map(ChatMember.fromJson).toList();
@@ -467,6 +490,17 @@ class ApiClient {
     final body = <String, dynamic>{'chat_id': chatId, 'text': text};
     if (replyToId != null) body['reply_to_id'] = replyToId;
     final data = await _requestJson('POST', '/api/messages', body: body);
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Закрепить сообщение: сервер сам снимет предыдущее закрепление.
+  Future<Message> pinMessage(int messageId) async {
+    final data = await _requestJson('POST', '/api/messages/$messageId/pin');
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<Message> unpinMessage(int messageId) async {
+    final data = await _requestJson('DELETE', '/api/messages/$messageId/pin');
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }
 

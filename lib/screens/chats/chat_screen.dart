@@ -54,6 +54,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Chat? _chat;
   final List<Message> _messages = <Message>[];
+  Message? _pinnedMessage;
+  final GlobalKey _pinnedAnchorKey = GlobalKey();
 
   bool _loading = true;
   bool _loadingOlder = false;
@@ -134,6 +136,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     _acknowledgeHistory();
     _loadChatInfo();
+    _loadPinned();
     _app.loadPresence();
   }
 
@@ -201,6 +204,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _error = null;
         _hasMore = messages.length >= _pageSize;
       });
+      await _loadPinned();
       _acknowledgeHistory();
       _scrollToBottom(animate: false);
     } on ApiException catch (error) {
@@ -209,6 +213,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _loading = false;
         _error = error.message;
       });
+    }
+  }
+
+  /// Закреплённое сообщение грузим отдельно: оно может быть старше первой
+  /// страницы истории. Заодно сверяем флаги в уже загруженной ленте.
+  Future<void> _loadPinned() async {
+    try {
+      final pinned = await _api.getPinnedMessage(widget.chatId);
+      if (!mounted) return;
+      setState(() {
+        _pinnedMessage = pinned;
+        for (var index = 0; index < _messages.length; index++) {
+          final shouldPin = pinned != null && _messages[index].id == pinned.id;
+          if (_messages[index].isPinned != shouldPin) {
+            _messages[index] = _messages[index].copyWith(isPinned: shouldPin);
+          }
+        }
+      });
+    } catch (_) {
+      // Полоса не критична для переписки: без неё чат продолжает работать.
     }
   }
 
@@ -331,6 +355,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         break;
       case 'message_reactions':
         _handleReactions(event);
+        break;
+      case 'message_pinned':
+        _handlePinned(event, pinned: true);
+        break;
+      case 'message_unpinned':
+        _handlePinned(event, pinned: false);
         break;
       case 'chat_updated':
         _loadChatInfo();
@@ -463,11 +493,42 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (chatId != widget.chatId) return;
     final updated = Message.fromJson(event);
     final index = _messages.indexWhere((message) => message.id == updated.id);
-    if (index < 0) return;
+    if (index < 0) {
+      if (_pinnedMessage?.id == updated.id) {
+        setState(() => _pinnedMessage = updated);
+      }
+      return;
+    }
     // В событии правки нет отметки «моя реакция» — сохраняем её.
-    setState(
-      () => _messages[index] = updated.withReactionsFrom(updated.reactions),
-    );
+    setState(() {
+      _messages[index] = updated.withReactionsFrom(updated.reactions);
+      if (_pinnedMessage?.id == updated.id) {
+        _pinnedMessage = _messages[index];
+      }
+    });
+  }
+
+  void _handlePinned(Map<String, dynamic> event, {required bool pinned}) {
+    final chatId = _asInt(event['chat_id']);
+    if (chatId != widget.chatId) return;
+    final updated = Message.fromJson(event);
+    if (updated.id == 0) return;
+
+    setState(() {
+      for (var index = 0; index < _messages.length; index++) {
+        final shouldPin = pinned && _messages[index].id == updated.id;
+        if (_messages[index].isPinned != shouldPin) {
+          _messages[index] = _messages[index].copyWith(isPinned: shouldPin);
+        }
+      }
+      final index = _messages.indexWhere((message) => message.id == updated.id);
+      if (index >= 0) _messages[index] = updated;
+      if (pinned) {
+        _pinnedMessage = updated;
+      } else if (_pinnedMessage?.id == updated.id) {
+        _pinnedMessage = null;
+      }
+    });
   }
 
   void _handleDeleted(Map<String, dynamic> event) {
@@ -477,14 +538,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (id == null) return;
 
     final index = _messages.indexWhere((message) => message.id == id);
-    if (index < 0) return;
+    if (index < 0) {
+      if (_pinnedMessage?.id == id) {
+        setState(() => _pinnedMessage = null);
+      }
+      return;
+    }
 
     if (event['removed'] == true) {
-      setState(() => _messages.removeAt(index));
+      setState(() {
+        _messages.removeAt(index);
+        if (_pinnedMessage?.id == id) _pinnedMessage = null;
+      });
       return;
     }
     final stub = Message.fromJson(event);
-    setState(() => _messages[index] = stub);
+    setState(() {
+      _messages[index] = stub;
+      if (_pinnedMessage?.id == id) _pinnedMessage = null;
+    });
   }
 
   // ==========================================
@@ -710,6 +782,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         reactionsTotal > 0;
     final canInspectReaders =
         mine && !_isFavorites && !_isChannel && !message.isDeleted;
+    final canPin = _canPinMessage(message);
 
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -778,6 +851,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     'Прочитали (${message.readByCount})',
                     'readers',
                   ),
+                if (canPin)
+                  _sheetItem(
+                    sheetContext,
+                    Icons.push_pin_outlined,
+                    message.isPinned ? 'Открепить' : 'Закрепить',
+                    'pin',
+                  ),
                 if (canEdit)
                   _sheetItem(
                     sheetContext,
@@ -829,6 +909,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       case 'readers':
         await _showReaders(message);
         break;
+      case 'pin':
+        await _togglePinned(message);
+        break;
       case 'edit':
         _startEdit(message);
         break;
@@ -850,6 +933,68 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_isFavorites || message.isDeleted) return false;
     if (!_isChannel) return true;
     return _isOwner || (_chat?.isSubscribed ?? false);
+  }
+
+  /// В канале закрепляет только владелец, в «Избранном» — автор заметки.
+  bool _canPinMessage(Message message) {
+    if (message.isDeleted) return false;
+    if (_isChannel) return _isOwner;
+    if (_isFavorites) return message.senderId == _session.userId;
+    return true;
+  }
+
+  Future<void> _togglePinned(Message message) async {
+    if (!_canPinMessage(message)) return;
+    try {
+      final updated = message.isPinned
+          ? await _api.unpinMessage(message.id)
+          : await _api.pinMessage(message.id);
+      if (!mounted) return;
+      setState(() {
+        for (var index = 0; index < _messages.length; index++) {
+          final shouldPin =
+              updated.isPinned && _messages[index].id == updated.id;
+          if (_messages[index].isPinned != shouldPin) {
+            _messages[index] = _messages[index].copyWith(isPinned: shouldPin);
+          }
+        }
+        final index = _messages.indexWhere((item) => item.id == updated.id);
+        if (index >= 0) _messages[index] = updated;
+        if (updated.isPinned) {
+          _pinnedMessage = updated;
+        } else if (_pinnedMessage?.id == updated.id) {
+          _pinnedMessage = null;
+        }
+      });
+      showAppSnack(
+        context,
+        updated.isPinned ? 'Сообщение закреплено' : 'Сообщение откреплено',
+      );
+      _app.refreshChats();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _unpinPinnedMessage() async {
+    final pinned = _pinnedMessage;
+    if (pinned == null) return;
+    await _togglePinned(pinned);
+  }
+
+  void _jumpToPinnedMessage() {
+    final context = _pinnedAnchorKey.currentContext;
+    if (context == null) {
+      showAppSnack(this.context, 'Сообщение не загружено');
+      return;
+    }
+    Scrollable.ensureVisible(
+      context,
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOut,
+      alignment: 0.4,
+    );
   }
 
   Future<void> _toggleReaction(Message message, String emoji) async {
@@ -1530,6 +1675,74 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  Widget _buildPinnedBar() {
+    final pinned = _pinnedMessage;
+    if (pinned == null || pinned.isDeleted) return const SizedBox.shrink();
+
+    final subtle = AppTheme.subtleText(context);
+    final scheme = Theme.of(context).colorScheme;
+    final author = pinned.senderNickname?.trim();
+    final text = pinned.text?.trim();
+    final preview = text != null && text.isNotEmpty
+        ? text
+        : (pinned.hasImage ? '📷 Изображение' : 'Сообщение');
+    final canUnpin = _canPinMessage(pinned);
+
+    return Material(
+      color: AppTheme.surfaceCard(context),
+      child: InkWell(
+        onTap: _jumpToPinnedMessage,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 7, 6, 7),
+          decoration: BoxDecoration(
+            border: Border(
+              bottom: BorderSide(color: AppTheme.styleOf(context).divider),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.push_pin_rounded, size: 17, color: scheme.primary),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'ЗАКРЕПЛЁННОЕ СООБЩЕНИЕ',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.4,
+                        color: scheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      author != null && author.isNotEmpty
+                          ? '$author: $preview'
+                          : preview,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 13, color: subtle),
+                    ),
+                  ],
+                ),
+              ),
+              if (canUnpin)
+                IconButton(
+                  tooltip: 'Открепить',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: _unpinPinnedMessage,
+                  icon: Icon(Icons.close_rounded, size: 18, color: subtle),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildMessageList() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
@@ -1589,41 +1802,44 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final showSender = _isChannel || (_isGroup && !mine);
         final canReact = _canReactMessage(message);
 
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (showDate) _DateSeparator(date: message.createdAt),
-            MessageBubble(
-              message: message,
-              isMine: mine,
-              showSender: showSender,
-              showStatus: mine && !_isFavorites && !_isChannel,
-              isChannel: _isChannel,
-              selectionMode: _selectionMode,
-              selected: _selected.contains(message.id),
-              imageUrls: _mediaUrls(message),
-              canReact: canReact,
-              onReactionTap: (emoji) => _toggleReaction(message, emoji),
-              onReactionLongPress: !_isFavorites && !_isChannel
-                  ? (emoji) =>
-                        _showReactionDetails(message, initialEmoji: emoji)
-                  : null,
-              onDoubleTap: !_selectionMode && canReact
-                  ? () => _toggleReaction(message, _session.quickReaction)
-                  : null,
-              onStatusTap:
-                  mine && !_isFavorites && !_isChannel && !message.isDeleted
-                  ? () => _showReaders(message)
-                  : null,
-              onLongPress: _selectionMode || message.isDeleted
-                  ? null
-                  : () => _showMessageActions(message),
-              onTap: _selectionMode ? () => _toggleSelected(message) : null,
-              onImageTap: _selectionMode
-                  ? (_) => _toggleSelected(message)
-                  : (index) => _openImage(message, index),
-            ),
-          ],
+        return KeyedSubtree(
+          key: message.id == _pinnedMessage?.id ? _pinnedAnchorKey : null,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showDate) _DateSeparator(date: message.createdAt),
+              MessageBubble(
+                message: message,
+                isMine: mine,
+                showSender: showSender,
+                showStatus: mine && !_isFavorites && !_isChannel,
+                isChannel: _isChannel,
+                selectionMode: _selectionMode,
+                selected: _selected.contains(message.id),
+                imageUrls: _mediaUrls(message),
+                canReact: canReact,
+                onReactionTap: (emoji) => _toggleReaction(message, emoji),
+                onReactionLongPress: !_isFavorites && !_isChannel
+                    ? (emoji) =>
+                          _showReactionDetails(message, initialEmoji: emoji)
+                    : null,
+                onDoubleTap: !_selectionMode && canReact
+                    ? () => _toggleReaction(message, _session.quickReaction)
+                    : null,
+                onStatusTap:
+                    mine && !_isFavorites && !_isChannel && !message.isDeleted
+                    ? () => _showReaders(message)
+                    : null,
+                onLongPress: _selectionMode || message.isDeleted
+                    ? null
+                    : () => _showMessageActions(message),
+                onTap: _selectionMode ? () => _toggleSelected(message) : null,
+                onImageTap: _selectionMode
+                    ? (_) => _toggleSelected(message)
+                    : (index) => _openImage(message, index),
+              ),
+            ],
+          ),
         );
       },
     );
@@ -1820,6 +2036,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       body: Column(
         children: [
           ?banner,
+          if (!_selectionMode) _buildPinnedBar(),
           Expanded(child: _buildMessagesArea(wallpaper)),
           if (!_selectionMode) _buildComposer(),
         ],

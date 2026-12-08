@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../models/chat.dart';
 import '../../widgets/chat_tile.dart';
@@ -48,9 +49,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
   }
 
   Future<void> _openNewChat() async {
-    final chat = await Navigator.of(context).push<Chat>(
-      MaterialPageRoute(builder: (_) => const NewChatScreen()),
-    );
+    final chat = await Navigator.of(context)
+        .push<Chat>(MaterialPageRoute(builder: (_) => const NewChatScreen()));
     if (!mounted) return;
     final appState = context.read<AppState>();
     appState.refreshChats(immediate: true);
@@ -65,6 +65,125 @@ class _ChatsScreenState extends State<ChatsScreen> {
     }
   }
 
+  /// Долгое нажатие на строку чата: закрепить/открепить или убрать из списка.
+  Future<void> _showChatActions(Chat chat) async {
+    if (chat.isFavorites) return;
+
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                dense: true,
+                title: Text(
+                  chat.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: Icon(
+                  chat.isPinned
+                      ? Icons.push_pin_outlined
+                      : Icons.push_pin_rounded,
+                ),
+                title: Text(chat.isPinned ? 'Открепить чат' : 'Закрепить чат'),
+                onTap: () => Navigator.pop(sheetContext, 'pin'),
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: Theme.of(context).colorScheme.error,
+                ),
+                title: Text(
+                  'Удалить чат',
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+                onTap: () => Navigator.pop(sheetContext, 'delete'),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (!mounted || action == null) return;
+    if (action == 'pin') {
+      await _togglePin(chat);
+    } else if (action == 'delete') {
+      await _deleteChat(chat);
+    }
+  }
+
+  Future<void> _togglePin(Chat chat) async {
+    final api = context.read<ApiClient>();
+    final appState = context.read<AppState>();
+    try {
+      if (chat.isPinned) {
+        await api.unpinChat(chat.id);
+      } else {
+        await api.pinChat(chat.id);
+      }
+      if (!mounted) return;
+      showAppSnack(context, chat.isPinned ? 'Чат откреплён' : 'Чат закреплён');
+      await appState.loadChats(showLoading: false);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _deleteChat(Chat chat) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Удалить чат?'),
+          content: Text(
+            '«${chat.title}» исчезнет из списка, но история сохранится. '
+            'Новые сообщения вернут чат обратно.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('Удалить'),
+            ),
+          ],
+        );
+      },
+    );
+    if (confirmed != true || !mounted) return;
+
+    final api = context.read<ApiClient>();
+    final appState = context.read<AppState>();
+    try {
+      await api.deleteChat(chat.id);
+      appState.removeChatLocal(chat.id);
+      if (!mounted) return;
+      showAppSnack(context, 'Чат удалён');
+      await appState.loadChats(showLoading: false);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
@@ -72,10 +191,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
     final chats = query.isEmpty
         ? appState.chats
         : appState.chats
-            .where((chat) =>
-                chat.title.toLowerCase().contains(query) ||
-                (chat.lastMessage ?? '').toLowerCase().contains(query))
-            .toList();
+              .where(
+                (chat) =>
+                    chat.title.toLowerCase().contains(query) ||
+                    (chat.lastMessage ?? '').toLowerCase().contains(query),
+              )
+              .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -182,6 +303,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           chat: chat,
           online: appState.isOnline(chat.peerId),
           onTap: () => _openChat(chat),
+          onLongPress: chat.isFavorites ? null : () => _showChatActions(chat),
         );
       },
     );

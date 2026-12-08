@@ -16,6 +16,10 @@ class Chat {
   final int? ownerId;
   final bool isSubscribed;
 
+  /// Закреплён ли чат у текущего пользователя: такие идут первыми.
+  final bool isPinned;
+  final DateTime? pinnedAt;
+
   const Chat({
     required this.id,
     required this.title,
@@ -31,6 +35,8 @@ class Chat {
     this.membersCount,
     this.ownerId,
     this.isSubscribed = false,
+    this.isPinned = false,
+    this.pinnedAt,
   });
 
   factory Chat.fromJson(Map<String, dynamic> json) {
@@ -49,15 +55,17 @@ class Chat {
       membersCount: jsonInt(json['members_count']),
       ownerId: jsonInt(json['owner_id']),
       isSubscribed: jsonBool(json['is_subscribed']),
+      isPinned: jsonBool(json['is_pinned']),
+      pinnedAt: jsonDate(json['pinned_at']),
     );
   }
 
   static Chat favorites() => const Chat(
-        id: -1,
-        title: 'Избранное',
-        isFavorites: true,
-        chatType: 'favorites',
-      );
+    id: -1,
+    title: 'Избранное',
+    isFavorites: true,
+    chatType: 'favorites',
+  );
 
   bool get isPrivate => chatType == 'private';
   bool get isGroup => chatType == 'group';
@@ -70,6 +78,8 @@ class Chat {
     int? unreadCount,
     int? membersCount,
     bool? isSubscribed,
+    bool? isPinned,
+    DateTime? pinnedAt,
     String? lastMessage,
     DateTime? lastMessageAt,
   }) {
@@ -88,6 +98,8 @@ class Chat {
       membersCount: membersCount ?? this.membersCount,
       ownerId: ownerId,
       isSubscribed: isSubscribed ?? this.isSubscribed,
+      isPinned: isPinned ?? this.isPinned,
+      pinnedAt: pinnedAt ?? this.pinnedAt,
     );
   }
 }
