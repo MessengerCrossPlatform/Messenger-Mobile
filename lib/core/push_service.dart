@@ -48,7 +48,6 @@ class PushService extends ChangeNotifier {
   String? _token;
   String? _error;
   int? _pendingChatId;
-  StreamSubscription<RemoteMessage>? _foregroundSub;
   StreamSubscription<RemoteMessage>? _openedSub;
   StreamSubscription<String>? _tokenSub;
   bool _wasLoggedIn = false;
@@ -150,7 +149,10 @@ class PushService extends ChangeNotifier {
               AuthorizationStatus.authorized ||
           settings.authorizationStatus == AuthorizationStatus.provisional;
 
-      _foregroundSub = FirebaseMessaging.onMessage.listen(_onForeground);
+      // onMessage намеренно не слушаем: пока приложение на экране, сообщения
+      // приходят по WebSocket и уже видны в интерфейсе, а баннер поверх
+      // приложения дублировал бы их. В фоне и при закрытом приложении
+      // системное уведомление показывает сам Android.
       _openedSub = FirebaseMessaging.onMessageOpenedApp.listen(_openFromMessage);
       _tokenSub = messaging.onTokenRefresh.listen((value) {
         _token = value;
@@ -232,35 +234,6 @@ class PushService extends ChangeNotifier {
     }
   }
 
-  void _onForeground(RemoteMessage message) {
-    final title = message.notification?.title ??
-        message.data['title']?.toString() ??
-        'Новое сообщение';
-    final body = message.notification?.body ??
-        message.data['body']?.toString() ??
-        '';
-    final chatId = int.tryParse('${message.data['chat_id'] ?? ''}');
-
-    final messenger = AppKeys.messengerKey.currentState;
-    if (messenger == null) return;
-    messenger.showSnackBar(
-      SnackBar(
-        duration: const Duration(seconds: 5),
-        content: Text(
-          body.isEmpty ? title : '$title\n$body',
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-        ),
-        action: chatId == null
-            ? null
-            : SnackBarAction(
-                label: 'Открыть',
-                onPressed: () => _openChat(chatId),
-              ),
-      ),
-    );
-  }
-
   void _openFromMessage(RemoteMessage message, {bool defer = false}) {
     final chatId = int.tryParse('${message.data['chat_id'] ?? ''}');
     if (chatId == null || chatId <= 0) return;
@@ -300,7 +273,6 @@ class PushService extends ChangeNotifier {
   @override
   void dispose() {
     session.removeListener(_onSessionChanged);
-    _foregroundSub?.cancel();
     _openedSub?.cancel();
     _tokenSub?.cancel();
     super.dispose();
