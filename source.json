@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.5",
-      "versionDate": "2026-12-08T15:50:27Z",
-      "versionDescription": "Обновление Messenger 1.1.5 (build 8): закрепление чатов и сообщений, удаление чатов из списка и полоса закреплённого сообщения над перепиской.",
+      "version": "1.1.7",
+      "versionDate": "2026-12-09T09:49:14Z",
+      "versionDescription": "Обновление Messenger 1.1.7 (build 10): ci: автоматическая сборка apk и ipa при пуше в main",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 8762227,
+      "size": 8837366,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
