@@ -91,8 +91,13 @@ jobs:
         run: |
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
-          digest=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk \
-            | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          output=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)
+          echo "$output"
+          # Формат зависит от версии build-tools: старый «Signer #1 …»,
+          # новый (37.0.0) — «V2 Signer: …».
+          digest=$(echo "$output" \
+            | sed -n -E 's/^(Signer #[0-9]+ certificate|V[0-9]+ Signer: certificate) SHA-256 digest: //p' \
+            | head -1)
           echo "SHA-256 подписи APK: $digest"
           if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
             echo "::error::APK подписан другим ключом — обновление не установится поверх старой версии"
