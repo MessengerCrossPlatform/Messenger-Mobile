@@ -50,6 +50,19 @@ String guessMimeType(String filename) {
   return 'image/jpeg';
 }
 
+String guessAudioMimeType(String filename) {
+  final lower = filename.toLowerCase();
+  if (lower.endsWith('.m4a') ||
+      lower.endsWith('.mp4') ||
+      lower.endsWith('.aac')) {
+    return 'audio/mp4';
+  }
+  if (lower.endsWith('.ogg') || lower.endsWith('.opus')) return 'audio/ogg';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  return 'audio/webm';
+}
+
 /// HTTP-клиент к тому же FastAPI, что и веб-версия.
 class ApiClient {
   final Session session;
@@ -541,6 +554,28 @@ class ApiClient {
       // предыдущая версия сервера.
       file: files.length == 1 ? files.first : null,
       files: files.length == 1 ? const <UploadData>[] : files,
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Голосовое сообщение: запись и её длительность в секундах.
+  Future<Message> uploadVoice(
+    int chatId,
+    UploadData file,
+    int durationSeconds, {
+    int? replyToId,
+  }) async {
+    final fields = <String, String>{
+      'chat_id': '$chatId',
+      'duration': '$durationSeconds',
+    };
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart(
+      'POST',
+      '/api/messages/voice',
+      fields: fields,
+      file: file,
+      timeout: const Duration(seconds: 120),
     );
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }

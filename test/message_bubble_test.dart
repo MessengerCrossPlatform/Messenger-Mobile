@@ -6,27 +6,23 @@ import 'package:messenger/widgets/message_bubble.dart';
 
 void main() {
   Message message({String status = 'read'}) => Message(
-        id: 10,
-        chatId: 2,
-        senderId: 3,
-        text: 'Привет',
-        createdAt: DateTime(2026, 12, 7, 10),
-        status: status,
-        readByCount: 1,
-        reactions: const <MessageReaction>[
-          MessageReaction(
-            emoji: '❤️',
-            count: 2,
-            reacted: true,
-            reactedKnown: true,
-          ),
-          MessageReaction(emoji: '👍', count: 1),
-        ],
-      );
+    id: 10,
+    chatId: 2,
+    senderId: 3,
+    text: 'Привет',
+    createdAt: DateTime(2026, 12, 7, 10),
+    status: status,
+    readByCount: 1,
+    reactions: const <MessageReaction>[
+      MessageReaction(emoji: '❤️', count: 2, reacted: true, reactedKnown: true),
+      MessageReaction(emoji: '👍', count: 1),
+    ],
+  );
 
   Future<void> pumpBubble(
     WidgetTester tester, {
     Message? data,
+    String? audioUrl,
     ValueChanged<String>? onReactionTap,
     ValueChanged<String>? onReactionLongPress,
     VoidCallback? onDoubleTap,
@@ -40,6 +36,7 @@ void main() {
             isMine: true,
             showStatus: true,
             canReact: true,
+            audioUrl: audioUrl,
             onReactionTap: onReactionTap,
             onReactionLongPress: onReactionLongPress,
             onDoubleTap: onDoubleTap,
@@ -49,6 +46,28 @@ void main() {
       ),
     );
   }
+
+  testWidgets('показывает плеер голосового сообщения', (tester) async {
+    final voice = Message(
+      id: 11,
+      chatId: 2,
+      senderId: 3,
+      audioUrl: '/uploads/audio/voice.m4a',
+      audioDuration: 75,
+      createdAt: DateTime(2026, 12, 7, 10),
+      status: 'read',
+    );
+
+    await pumpBubble(
+      tester,
+      data: voice,
+      audioUrl: 'http://localhost/uploads/audio/voice.m4a',
+    );
+
+    expect(find.text('Привет'), findsNothing);
+    expect(find.text('1:15'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+  });
 
   testWidgets('показывает реакции и переключает их нажатием', (tester) async {
     String? tapped;
@@ -64,10 +83,7 @@ void main() {
 
   testWidgets('долгое нажатие открывает авторов реакции', (tester) async {
     String? inspected;
-    await pumpBubble(
-      tester,
-      onReactionLongPress: (emoji) => inspected = emoji,
-    );
+    await pumpBubble(tester, onReactionLongPress: (emoji) => inspected = emoji);
 
     await tester.longPress(find.text('❤️'));
     expect(inspected, '❤️');

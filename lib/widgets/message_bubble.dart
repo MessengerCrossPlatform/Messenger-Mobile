@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/message.dart';
 import '../models/message_reaction.dart';
+import 'voice_message_player.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -16,6 +17,9 @@ class MessageBubble extends StatelessWidget {
 
   /// Полные ссылки на все картинки сообщения по порядку.
   final List<String> imageUrls;
+
+  /// Полная ссылка на голосовое сообщение, если оно есть.
+  final String? audioUrl;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
 
@@ -43,6 +47,7 @@ class MessageBubble extends StatelessWidget {
     this.selectionMode = false,
     this.selected = false,
     this.imageUrls = const <String>[],
+    this.audioUrl,
     this.onLongPress,
     this.onTap,
     this.onImageTap,
@@ -74,6 +79,8 @@ class MessageBubble extends StatelessWidget {
     );
 
     final hasImage = imageUrls.isNotEmpty && !message.isDeleted;
+    final hasAudio =
+        audioUrl != null && audioUrl!.isNotEmpty && !message.isDeleted;
     final text = message.isDeleted ? null : message.text;
     final showQuote = !message.isDeleted && message.hasReply;
     final showForwarded =
@@ -281,6 +288,22 @@ class MessageBubble extends StatelessWidget {
                             onTap: selectionMode
                                 ? (_) => onTap?.call()
                                 : onImageTap,
+                          ),
+                        if (hasAudio)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              hasImage ? 8 : 0,
+                              hasImage ? 6 : 0,
+                              hasImage ? 8 : 0,
+                              0,
+                            ),
+                            child: VoiceMessagePlayer(
+                              url: audioUrl!,
+                              durationSeconds: message.audioDuration ?? 0,
+                              textColor: textColor,
+                              secondaryColor: secondaryColor,
+                              accentColor: isMine ? textColor : scheme.primary,
+                            ),
                           ),
                         if (text != null && text.trim().isNotEmpty)
                           Padding(

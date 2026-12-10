@@ -11,6 +11,10 @@ class Message {
 
   /// Все картинки сообщения. У старых записей сервер присылает только mediaUrl.
   final List<String> mediaUrls;
+
+  /// Голосовое сообщение: ссылка на запись и длительность в секундах.
+  final String? audioUrl;
+  final int? audioDuration;
   final DateTime createdAt;
   final int? replyToId;
   final String? replyToNickname;
@@ -38,6 +42,8 @@ class Message {
     this.text,
     this.mediaUrl,
     this.mediaUrls = const <String>[],
+    this.audioUrl,
+    this.audioDuration,
     required this.createdAt,
     this.replyToId,
     this.replyToNickname,
@@ -62,6 +68,8 @@ class Message {
       text: jsonString(json['text']),
       mediaUrl: jsonString(json['media_url']),
       mediaUrls: _parseMediaUrls(json),
+      audioUrl: jsonString(json['audio_url']),
+      audioDuration: jsonInt(json['audio_duration']),
       createdAt: jsonDate(json['created_at']) ?? DateTime.now(),
       replyToId: jsonInt(json['reply_to_id']),
       replyToNickname: jsonString(json['reply_to_nickname']),
@@ -95,6 +103,8 @@ class Message {
 
   bool get hasImage => mediaUrls.isNotEmpty;
 
+  bool get hasAudio => audioUrl != null && audioUrl!.isNotEmpty && !isDeleted;
+
   bool get hasReply =>
       replyToId != null ||
       (replyToNickname != null && replyToNickname!.isNotEmpty) ||
@@ -111,6 +121,8 @@ class Message {
     String? text,
     String? mediaUrl,
     List<String>? mediaUrls,
+    String? audioUrl,
+    int? audioDuration,
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
@@ -128,6 +140,8 @@ class Message {
       text: text ?? this.text,
       mediaUrl: mediaUrl ?? this.mediaUrl,
       mediaUrls: mediaUrls ?? this.mediaUrls,
+      audioUrl: audioUrl ?? this.audioUrl,
+      audioDuration: audioDuration ?? this.audioDuration,
       createdAt: createdAt,
       replyToId: replyToId,
       replyToNickname: replyToNickname,

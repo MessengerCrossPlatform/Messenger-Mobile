@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
+import 'package:record/record.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
@@ -75,6 +78,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _deleting = false;
   bool _sendEnabled = false;
 
+  // Голосовые сообщения: запись идёт, пока кнопка микрофона нажата.
+  final AudioRecorder _recorder = AudioRecorder();
+  static const RecordConfig _voiceConfig = RecordConfig(
+    encoder: AudioEncoder.aacLc,
+    bitRate: 96000,
+    sampleRate: 44100,
+    numChannels: 1,
+    echoCancel: true,
+    noiseSuppress: true,
+    autoGain: true,
+  );
+  bool _recording = false;
+  bool _recordStarting = false;
+  bool _recordHeld = false;
+  bool _sendingVoice = false;
+  DateTime? _recordStartedAt;
+  Duration _recordElapsed = Duration.zero;
+  Timer? _recordTimer;
+
   bool _selectionMode = false;
   final Set<int> _selected = <int>{};
 
@@ -125,6 +147,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _scroll.dispose();
     _input.dispose();
     _inputFocus.dispose();
+    _recordTimer?.cancel();
+    _recorder.dispose();
     for (final entry in _typing.values) {
       entry.timer?.cancel();
     }
@@ -669,6 +693,153 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  // ==========================================
+  // Голосовые сообщения
+  // ==========================================
+
+  String _recordClock(Duration value) {
+    final minutes = value.inMinutes;
+    final seconds = value.inSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  void _onVoicePointerDown(PointerDownEvent event) {
+    if (!_canPost || _editing != null || _attachments.isNotEmpty) return;
+    if (_recording || _recordStarting || _sendingVoice) return;
+    _recordHeld = true;
+    _startVoiceRecording();
+  }
+
+  void _onVoicePointerUp(PointerUpEvent event) {
+    _recordHeld = false;
+    if (_recording) _stopVoiceRecording(send: true);
+  }
+
+  void _onVoicePointerCancel(PointerCancelEvent event) {
+    _recordHeld = false;
+    if (_recording) _stopVoiceRecording(send: false);
+  }
+
+  Future<void> _startVoiceRecording() async {
+    if (_recordStarting || _recording || _sendingVoice) return;
+    setState(() => _recordStarting = true);
+    String? path;
+    try {
+      final allowed = await _recorder.hasPermission();
+      if (!mounted) return;
+      if (!allowed) {
+        showAppSnack(context, 'Разрешите доступ к микрофону', error: true);
+        return;
+      }
+
+      final dir = await getTemporaryDirectory();
+      path = '${dir.path}/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      await _recorder.start(_voiceConfig, path: path);
+      if (!mounted) {
+        await _recorder.cancel();
+        return;
+      }
+
+      // Кнопку отпустили, пока брали разрешение или готовили запись:
+      // не отправляем случайный обрывок.
+      if (!_recordHeld) {
+        await _recorder.cancel();
+        if (mounted) {
+          showAppSnack(context, 'Удерживайте кнопку, чтобы записать голосовое');
+        }
+        return;
+      }
+
+      setState(() {
+        _recording = true;
+        _recordStartedAt = DateTime.now();
+        _recordElapsed = Duration.zero;
+      });
+      _recordTimer?.cancel();
+      _recordTimer = Timer.periodic(const Duration(milliseconds: 200), (_) {
+        if (!_recording || !mounted) return;
+        final elapsed = DateTime.now().difference(_recordStartedAt!);
+        setState(() => _recordElapsed = elapsed);
+        if (elapsed >= const Duration(minutes: 5)) {
+          _stopVoiceRecording(send: true);
+          if (mounted) {
+            showAppSnack(context, 'Максимальная длина голосового — 5 минут');
+          }
+        }
+      });
+    } catch (_) {
+      if (path != null) {
+        try {
+          await File(path).delete();
+        } catch (_) {}
+      }
+      if (mounted) {
+        showAppSnack(context, 'Не удалось начать запись', error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _recordStarting = false);
+    }
+  }
+
+  Future<void> _stopVoiceRecording({required bool send}) async {
+    if (!_recording) return;
+    _recordTimer?.cancel();
+    _recordTimer = null;
+    final elapsed = _recordStartedAt == null
+        ? Duration.zero
+        : DateTime.now().difference(_recordStartedAt!);
+    if (mounted) setState(() => _recording = false);
+
+    String? path;
+    try {
+      path = await _recorder.stop();
+    } catch (_) {
+      path = null;
+    }
+    if (path == null) return;
+
+    if (!send || elapsed.inSeconds < 1) {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      if (send && mounted) {
+        showAppSnack(context, 'Удерживайте кнопку, чтобы записать голосовое');
+      }
+      return;
+    }
+
+    if (mounted) setState(() => _sendingVoice = true);
+    try {
+      final bytes = await File(path).readAsBytes();
+      final upload = UploadData(
+        bytes: bytes,
+        filename: path.split('/').last,
+        mimeType: guessAudioMimeType(path),
+      );
+      final message = await _api.uploadVoice(
+        widget.chatId,
+        upload,
+        (elapsed.inMilliseconds / 1000).round().clamp(1, 300),
+        replyToId: _replyingTo?.id,
+      );
+      _rt.markSeen(message.id);
+      if (!mounted) return;
+      setState(() {
+        _addMessage(message);
+        _replyingTo = null;
+      });
+      _scrollToBottom();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      if (mounted) setState(() => _sendingVoice = false);
+    }
+  }
+
   Future<void> _pickAndSendImage() async {
     if (_sending || _uploading || !_canPost) return;
 
@@ -765,7 +936,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Future<void> _showMessageActions(Message message) async {
     final mine = message.senderId == _session.userId;
     final canEdit =
-        mine && !message.isDeleted && message.forwardedFromNickname == null;
+        mine &&
+        !message.isDeleted &&
+        !message.hasAudio &&
+        message.forwardedFromNickname == null;
     final canDelete = mine && !message.isDeleted;
     final canCopy =
         !message.isDeleted && (message.text?.trim().isNotEmpty ?? false);
@@ -1685,7 +1859,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     final text = pinned.text?.trim();
     final preview = text != null && text.isNotEmpty
         ? text
-        : (pinned.hasImage ? '📷 Изображение' : 'Сообщение');
+        : (pinned.hasImage
+              ? '📷 Изображение'
+              : pinned.hasAudio
+              ? '🎤 Голосовое сообщение'
+              : 'Сообщение');
     final canUnpin = _canPinMessage(pinned);
 
     return Material(
@@ -1817,6 +1995,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 selectionMode: _selectionMode,
                 selected: _selected.contains(message.id),
                 imageUrls: _mediaUrls(message),
+                audioUrl: _api.mediaUrl(message.audioUrl),
                 canReact: canReact,
                 onReactionTap: (emoji) => _toggleReaction(message, emoji),
                 onReactionLongPress: !_isFavorites && !_isChannel
@@ -1866,7 +2045,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ? 'Сообщение удалено'
             : (reply.text?.trim().isNotEmpty == true
                   ? reply.text!
-                  : (reply.hasImage ? '📷 Изображение' : 'Сообщение')),
+                  : (reply.hasAudio
+                        ? '🎤 Голосовое сообщение'
+                        : reply.hasImage
+                        ? '📷 Изображение'
+                        : 'Сообщение')),
         onClose: () => setState(() => _replyingTo = null),
       );
     }
@@ -1878,6 +2061,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
     final editing = _editing;
     final canSend = _sendEnabled && !_sending && !_uploading;
+    // Пока идёт запись, микрофон остаётся на месте: иначе listener исчезнет
+    // вместе с кнопкой и отпускание пальца не остановит запись.
+    final showMic =
+        _recording ||
+        _recordStarting ||
+        (editing == null && _attachments.isEmpty && _input.text.trim().isEmpty);
     final hint = editing != null
         ? (editing.hasImage ? 'Подпись к изображению' : 'Изменить сообщение')
         : (_isChannel ? 'Написать пост...' : 'Введите сообщение...');
@@ -1905,6 +2094,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 onEdit: _editAttachment,
                 onClear: _clearAttachments,
               ),
+            if (_recording) _buildVoiceRecordingBar(),
             Padding(
               padding: const EdgeInsets.fromLTRB(4, 6, 8, 8),
               child: Row(
@@ -1938,13 +2128,29 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  if (_sending || _uploading)
+                  if (_sending || _uploading || _sendingVoice)
                     const Padding(
                       padding: EdgeInsets.all(12),
                       child: SizedBox(
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2.2),
+                      ),
+                    )
+                  else if (showMic)
+                    Listener(
+                      onPointerDown: _onVoicePointerDown,
+                      onPointerUp: _onVoicePointerUp,
+                      onPointerCancel: _onVoicePointerCancel,
+                      child: IconButton(
+                        tooltip: _recording
+                            ? 'Отпустите, чтобы отправить'
+                            : 'Удерживайте для записи голосового',
+                        onPressed: () {},
+                        icon: Icon(
+                          _recording ? Icons.stop_rounded : Icons.mic_rounded,
+                          color: _recording ? Colors.redAccent : subtle,
+                        ),
                       ),
                     )
                   else
@@ -1958,6 +2164,41 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildVoiceRecordingBar() {
+    final red = Colors.redAccent;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+      color: red.withValues(alpha: 0.10),
+      child: Row(
+        children: [
+          Icon(Icons.fiber_manual_record, size: 14, color: red),
+          const SizedBox(width: 8),
+          Text(
+            _recordClock(_recordElapsed),
+            style: TextStyle(
+              color: red,
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Отпустите, чтобы отправить · до 5:00',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12.5,
+                color: AppTheme.subtleText(context),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
