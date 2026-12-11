@@ -32,6 +32,7 @@ import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
 import 'forward_screen.dart';
 import 'group_info_screen.dart';
+import 'video_note_recorder_screen.dart';
 import '../profile/peer_profile_screen.dart';
 
 class ChatScreen extends StatefulWidget {
@@ -93,9 +94,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _recordStarting = false;
   bool _recordHeld = false;
   bool _sendingVoice = false;
+  bool _sendingVideoNote = false;
   DateTime? _recordStartedAt;
   Duration _recordElapsed = Duration.zero;
   Timer? _recordTimer;
+  Timer? _voiceHoldTimer;
 
   bool _selectionMode = false;
   final Set<int> _selected = <int>{};
@@ -148,6 +151,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _input.dispose();
     _inputFocus.dispose();
     _recordTimer?.cancel();
+    _voiceHoldTimer?.cancel();
     _recorder.dispose();
     for (final entry in _typing.values) {
       entry.timer?.cancel();
@@ -705,18 +709,45 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _onVoicePointerDown(PointerDownEvent event) {
     if (!_canPost || _editing != null || _attachments.isNotEmpty) return;
-    if (_recording || _recordStarting || _sendingVoice) return;
+    if (_recording ||
+        _recordStarting ||
+        _sendingVoice ||
+        _sendingVideoNote) {
+      return;
+    }
     _recordHeld = true;
-    _startVoiceRecording();
+    // Короткий клик открывает запись кружка, а голосовое начинается только
+    // после удержания — как в Telegram.
+    _voiceHoldTimer?.cancel();
+    _voiceHoldTimer = Timer(const Duration(milliseconds: 260), () {
+      if (!_recordHeld || !mounted) return;
+      _startVoiceRecording();
+    });
   }
 
   void _onVoicePointerUp(PointerUpEvent event) {
     _recordHeld = false;
-    if (_recording) _stopVoiceRecording(send: true);
+    final pendingTap = _voiceHoldTimer?.isActive ?? false;
+    _voiceHoldTimer?.cancel();
+    _voiceHoldTimer = null;
+
+    if (_recording) {
+      _stopVoiceRecording(send: true);
+      return;
+    }
+    if (_recordStarting) {
+      // Разрешение ещё запрашивается — запись отменится сама.
+      return;
+    }
+    if (pendingTap) {
+      _openVideoNoteRecorder();
+    }
   }
 
   void _onVoicePointerCancel(PointerCancelEvent event) {
     _recordHeld = false;
+    _voiceHoldTimer?.cancel();
+    _voiceHoldTimer = null;
     if (_recording) _stopVoiceRecording(send: false);
   }
 
@@ -840,6 +871,59 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openVideoNoteRecorder() async {
+    if (!_canPost ||
+        _editing != null ||
+        _attachments.isNotEmpty ||
+        _sendingVideoNote) {
+      return;
+    }
+    _inputFocus.unfocus();
+    final result = await Navigator.of(context).push<VideoNoteResult>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => const VideoNoteRecorderScreen(),
+      ),
+    );
+    if (result == null || !mounted) return;
+    await _sendVideoNote(result);
+  }
+
+  Future<void> _sendVideoNote(VideoNoteResult result) async {
+    if (_sendingVideoNote || _sending) return;
+    setState(() => _sendingVideoNote = true);
+    final path = result.file.path;
+    try {
+      final bytes = await File(path).readAsBytes();
+      final upload = UploadData(
+        bytes: bytes,
+        filename: path.split('/').last,
+        mimeType: guessVideoNoteMimeType(path),
+      );
+      final message = await _api.uploadVideoNote(
+        widget.chatId,
+        upload,
+        result.durationSeconds.clamp(1, VideoNoteRecorderScreen.maxSeconds),
+        replyToId: _replyingTo?.id,
+      );
+      _rt.markSeen(message.id);
+      if (!mounted) return;
+      setState(() {
+        _addMessage(message);
+        _replyingTo = null;
+      });
+      _scrollToBottom();
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    } finally {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      if (mounted) setState(() => _sendingVideoNote = false);
+    }
+  }
+
   Future<void> _pickAndSendImage() async {
     if (_sending || _uploading || !_canPost) return;
 
@@ -939,6 +1023,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         mine &&
         !message.isDeleted &&
         !message.hasAudio &&
+        !message.hasVideoNote &&
         message.forwardedFromNickname == null;
     final canDelete = mine && !message.isDeleted;
     final canCopy =
@@ -1861,6 +1946,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         ? text
         : (pinned.hasImage
               ? '📷 Изображение'
+              : pinned.hasVideoNote
+              ? '📹 Видеосообщение'
               : pinned.hasAudio
               ? '🎤 Голосовое сообщение'
               : 'Сообщение');
@@ -1996,6 +2083,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 selected: _selected.contains(message.id),
                 imageUrls: _mediaUrls(message),
                 audioUrl: _api.mediaUrl(message.audioUrl),
+                videoNoteUrl: _api.mediaUrl(message.videoNoteUrl),
                 canReact: canReact,
                 onReactionTap: (emoji) => _toggleReaction(message, emoji),
                 onReactionLongPress: !_isFavorites && !_isChannel
@@ -2045,7 +2133,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ? 'Сообщение удалено'
             : (reply.text?.trim().isNotEmpty == true
                   ? reply.text!
-                  : (reply.hasAudio
+                  : (reply.hasVideoNote
+                        ? '📹 Видеосообщение'
+                        : reply.hasAudio
                         ? '🎤 Голосовое сообщение'
                         : reply.hasImage
                         ? '📷 Изображение'
@@ -2128,7 +2218,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   const SizedBox(width: 6),
-                  if (_sending || _uploading || _sendingVoice)
+                  if (_sending || _uploading || _sendingVoice || _sendingVideoNote)
                     const Padding(
                       padding: EdgeInsets.all(12),
                       child: SizedBox(
@@ -2145,7 +2235,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: IconButton(
                         tooltip: _recording
                             ? 'Отпустите, чтобы отправить'
-                            : 'Удерживайте для записи голосового',
+                            : 'Удерживайте для голосового, нажмите для видео',
                         onPressed: () {},
                         icon: Icon(
                           _recording ? Icons.stop_rounded : Icons.mic_rounded,

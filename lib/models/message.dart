@@ -15,6 +15,10 @@ class Message {
   /// Голосовое сообщение: ссылка на запись и длительность в секундах.
   final String? audioUrl;
   final int? audioDuration;
+
+  /// Видеосообщение-кружок: ссылка на файл и длительность в секундах.
+  final String? videoNoteUrl;
+  final int? videoNoteDuration;
   final DateTime createdAt;
   final int? replyToId;
   final String? replyToNickname;
@@ -44,6 +48,8 @@ class Message {
     this.mediaUrls = const <String>[],
     this.audioUrl,
     this.audioDuration,
+    this.videoNoteUrl,
+    this.videoNoteDuration,
     required this.createdAt,
     this.replyToId,
     this.replyToNickname,
@@ -70,6 +76,8 @@ class Message {
       mediaUrls: _parseMediaUrls(json),
       audioUrl: jsonString(json['audio_url']),
       audioDuration: jsonInt(json['audio_duration']),
+      videoNoteUrl: jsonString(json['video_note_url']),
+      videoNoteDuration: jsonInt(json['video_note_duration']),
       createdAt: jsonDate(json['created_at']) ?? DateTime.now(),
       replyToId: jsonInt(json['reply_to_id']),
       replyToNickname: jsonString(json['reply_to_nickname']),
@@ -105,6 +113,9 @@ class Message {
 
   bool get hasAudio => audioUrl != null && audioUrl!.isNotEmpty && !isDeleted;
 
+  bool get hasVideoNote =>
+      videoNoteUrl != null && videoNoteUrl!.isNotEmpty && !isDeleted;
+
   bool get hasReply =>
       replyToId != null ||
       (replyToNickname != null && replyToNickname!.isNotEmpty) ||
@@ -114,6 +125,9 @@ class Message {
     if (isDeleted) return 'Сообщение удалено';
     final text = replyToText;
     if (text != null && text.isNotEmpty) return text;
+    if (hasVideoNote) return '📹 Видеосообщение';
+    if (hasAudio) return '🎤 Голосовое сообщение';
+    if (hasImage) return '📷 Изображение';
     return 'Сообщение';
   }
 
@@ -123,6 +137,8 @@ class Message {
     List<String>? mediaUrls,
     String? audioUrl,
     int? audioDuration,
+    String? videoNoteUrl,
+    int? videoNoteDuration,
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
@@ -142,6 +158,8 @@ class Message {
       mediaUrls: mediaUrls ?? this.mediaUrls,
       audioUrl: audioUrl ?? this.audioUrl,
       audioDuration: audioDuration ?? this.audioDuration,
+      videoNoteUrl: videoNoteUrl ?? this.videoNoteUrl,
+      videoNoteDuration: videoNoteDuration ?? this.videoNoteDuration,
       createdAt: createdAt,
       replyToId: replyToId,
       replyToNickname: replyToNickname,

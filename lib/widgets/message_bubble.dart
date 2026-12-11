@@ -4,6 +4,7 @@ import '../core/theme.dart';
 import '../core/utils.dart';
 import '../models/message.dart';
 import '../models/message_reaction.dart';
+import 'video_note_player.dart';
 import 'voice_message_player.dart';
 
 class MessageBubble extends StatelessWidget {
@@ -20,6 +21,9 @@ class MessageBubble extends StatelessWidget {
 
   /// Полная ссылка на голосовое сообщение, если оно есть.
   final String? audioUrl;
+
+  /// Полная ссылка на видеосообщение-кружок, если оно есть.
+  final String? videoNoteUrl;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
 
@@ -48,6 +52,7 @@ class MessageBubble extends StatelessWidget {
     this.selected = false,
     this.imageUrls = const <String>[],
     this.audioUrl,
+    this.videoNoteUrl,
     this.onLongPress,
     this.onTap,
     this.onImageTap,
@@ -81,6 +86,10 @@ class MessageBubble extends StatelessWidget {
     final hasImage = imageUrls.isNotEmpty && !message.isDeleted;
     final hasAudio =
         audioUrl != null && audioUrl!.isNotEmpty && !message.isDeleted;
+    final hasVideoNote =
+        videoNoteUrl != null &&
+        videoNoteUrl!.isNotEmpty &&
+        !message.isDeleted;
     final text = message.isDeleted ? null : message.text;
     final showQuote = !message.isDeleted && message.hasReply;
     final showForwarded =
@@ -288,6 +297,21 @@ class MessageBubble extends StatelessWidget {
                             onTap: selectionMode
                                 ? (_) => onTap?.call()
                                 : onImageTap,
+                          ),
+                        if (hasVideoNote)
+                          Padding(
+                            padding: EdgeInsets.fromLTRB(
+                              hasImage ? 8 : 0,
+                              hasImage ? 6 : 0,
+                              hasImage ? 8 : 0,
+                              0,
+                            ),
+                            child: VideoNotePlayer(
+                              url: videoNoteUrl!,
+                              durationSeconds: message.videoNoteDuration ?? 0,
+                              textColor: textColor,
+                              accentColor: isMine ? textColor : scheme.primary,
+                            ),
                           ),
                         if (hasAudio)
                           Padding(

@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
+import '../core/media_playback.dart';
+
 /// Плеер голосового сообщения в пузыре.
 ///
 /// Одновременно играет только одна запись: при запуске новой предыдущая
@@ -28,8 +30,6 @@ class VoiceMessagePlayer extends StatefulWidget {
 }
 
 class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
-  static _VoiceMessagePlayerState? _active;
-
   final AudioPlayer _player = AudioPlayer();
   StreamSubscription<Duration>? _positionSub;
   StreamSubscription<Duration>? _durationSub;
@@ -68,14 +68,14 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
         _started = false;
         _position = Duration.zero;
       });
-      if (_active == this) _active = null;
+      MediaPlayback.release(this);
     });
   }
 
   @override
   void dispose() {
     _disposed = true;
-    if (_active == this) _active = null;
+    MediaPlayback.release(this);
     _positionSub?.cancel();
     _durationSub?.cancel();
     _completeSub?.cancel();
@@ -98,10 +98,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
       return;
     }
 
-    if (_active != null && _active != this) {
-      await _active!._pauseFromOther();
-    }
-    _active = this;
+    await MediaPlayback.request(this, _pauseFromOther);
 
     try {
       if (_started) {
@@ -115,7 +112,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer> {
         _started = true;
       });
     } catch (_) {
-      if (_active == this) _active = null;
+      MediaPlayback.release(this);
       if (!mounted || _disposed) return;
       setState(() => _playing = false);
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(

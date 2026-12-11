@@ -20,7 +20,9 @@
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Доступ к фото нужен, чтобы отправлять изображения в чатах и менять аватар.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Микрофон нужен для записи голосовых сообщений в чатах.</string>
+	<string>Микрофон нужен для записи голосовых сообщений и видеосообщений в чатах.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Камера нужна для записи видеосообщений-кружков в чатах.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

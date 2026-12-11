@@ -23,6 +23,7 @@ void main() {
     WidgetTester tester, {
     Message? data,
     String? audioUrl,
+    String? videoNoteUrl,
     ValueChanged<String>? onReactionTap,
     ValueChanged<String>? onReactionLongPress,
     VoidCallback? onDoubleTap,
@@ -37,6 +38,7 @@ void main() {
             showStatus: true,
             canReact: true,
             audioUrl: audioUrl,
+            videoNoteUrl: videoNoteUrl,
             onReactionTap: onReactionTap,
             onReactionLongPress: onReactionLongPress,
             onDoubleTap: onDoubleTap,
@@ -66,6 +68,27 @@ void main() {
 
     expect(find.text('Привет'), findsNothing);
     expect(find.text('1:15'), findsOneWidget);
+    expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
+  });
+
+  testWidgets('показывает круглый плеер видеосообщения', (tester) async {
+    final note = Message(
+      id: 12,
+      chatId: 2,
+      senderId: 3,
+      videoNoteUrl: '/uploads/video_notes/note.mp4',
+      videoNoteDuration: 12,
+      createdAt: DateTime(2026, 12, 7, 10),
+      status: 'read',
+    );
+
+    await pumpBubble(
+      tester,
+      data: note,
+      videoNoteUrl: 'http://localhost/uploads/video_notes/note.mp4',
+    );
+
+    expect(find.text('0:12'), findsOneWidget);
     expect(find.byIcon(Icons.play_arrow_rounded), findsOneWidget);
   });
 

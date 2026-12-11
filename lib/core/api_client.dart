@@ -63,6 +63,13 @@ String guessAudioMimeType(String filename) {
   return 'audio/webm';
 }
 
+String guessVideoNoteMimeType(String filename) {
+  final lower = filename.toLowerCase();
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.ogv')) return 'video/ogg';
+  return 'video/mp4';
+}
+
 /// HTTP-клиент к тому же FastAPI, что и веб-версия.
 class ApiClient {
   final Session session;
@@ -576,6 +583,28 @@ class ApiClient {
       fields: fields,
       file: file,
       timeout: const Duration(seconds: 120),
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Видеосообщение-кружок: файл записи и её длительность в секундах.
+  Future<Message> uploadVideoNote(
+    int chatId,
+    UploadData file,
+    int durationSeconds, {
+    int? replyToId,
+  }) async {
+    final fields = <String, String>{
+      'chat_id': '$chatId',
+      'duration': '$durationSeconds',
+    };
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart(
+      'POST',
+      '/api/messages/video-note',
+      fields: fields,
+      file: file,
+      timeout: const Duration(seconds: 180),
     );
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }
