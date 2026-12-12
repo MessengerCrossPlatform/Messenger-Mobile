@@ -5,10 +5,11 @@ import 'package:messenger/models/message_reaction.dart';
 import 'package:messenger/widgets/message_bubble.dart';
 
 void main() {
-  Message message({String status = 'read'}) => Message(
+  Message message({String status = 'read', String? senderNickname}) => Message(
     id: 10,
     chatId: 2,
     senderId: 3,
+    senderNickname: senderNickname,
     text: 'Привет',
     createdAt: DateTime(2026, 12, 7, 10),
     status: status,
@@ -28,6 +29,8 @@ void main() {
     ValueChanged<String>? onReactionLongPress,
     VoidCallback? onDoubleTap,
     VoidCallback? onStatusTap,
+    bool showSender = false,
+    VoidCallback? onSenderTap,
   }) {
     return tester.pumpWidget(
       MaterialApp(
@@ -43,6 +46,8 @@ void main() {
             onReactionLongPress: onReactionLongPress,
             onDoubleTap: onDoubleTap,
             onStatusTap: onStatusTap,
+            showSender: showSender,
+            onSenderTap: onSenderTap,
           ),
         ),
       ),
@@ -122,6 +127,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
 
     expect(quick, 1);
+  });
+
+  testWidgets('нажатие на ник автора открывает профиль', (tester) async {
+    var opened = 0;
+    await pumpBubble(
+      tester,
+      data: message(senderNickname: 'Аня'),
+      showSender: true,
+      onSenderTap: () => opened += 1,
+    );
+
+    await tester.tap(find.text('Аня'));
+    expect(opened, 1);
   });
 
   testWidgets('нажатие на галочки открывает прочитавших', (tester) async {

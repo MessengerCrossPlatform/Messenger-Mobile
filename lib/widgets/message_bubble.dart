@@ -27,6 +27,9 @@ class MessageBubble extends StatelessWidget {
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
 
+  /// Нажатие на ник автора в групповом чате — переход в профиль.
+  final VoidCallback? onSenderTap;
+
   /// Нажатие на картинку: индекс в [imageUrls].
   final ValueChanged<int>? onImageTap;
 
@@ -55,6 +58,7 @@ class MessageBubble extends StatelessWidget {
     this.videoNoteUrl,
     this.onLongPress,
     this.onTap,
+    this.onSenderTap,
     this.onImageTap,
     this.canReact = false,
     this.onReactionTap,
@@ -180,17 +184,12 @@ class MessageBubble extends StatelessWidget {
                               0,
                               4,
                             ),
-                            child: Text(
-                              message.senderNickname ?? '',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: isMine
-                                    ? textColor.withValues(alpha: 0.85)
-                                    : scheme.primary,
-                              ),
+                            child: _SenderName(
+                              name: message.senderNickname ?? '',
+                              color: isMine
+                                  ? textColor.withValues(alpha: 0.85)
+                                  : scheme.primary,
+                              onTap: onSenderTap,
                             ),
                           ),
                         if (showForwarded)
@@ -756,6 +755,56 @@ class _ReactionPill extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ник автора в групповом чате. Если известен профиль, по нажатию
+/// открывается карточка пользователя; без обработчика остаётся текстом.
+class _SenderName extends StatelessWidget {
+  final String name;
+  final Color color;
+  final VoidCallback? onTap;
+
+  const _SenderName({
+    required this.name,
+    required this.color,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(
+      fontSize: 12.5,
+      fontWeight: FontWeight.w700,
+      color: color,
+    );
+
+    if (onTap == null) {
+      return Text(
+        name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+
+    return Semantics(
+      button: true,
+      label: 'Открыть профиль $name',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 1),
+          child: Text(
+            name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
+          ),
         ),
       ),
     );
