@@ -1522,6 +1522,21 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     return 'Профиль собеседника';
   }
 
+  /// Переход в профиль автора по клику на ник в групповом чате.
+  /// Ник в сообщении — единственное, что известно до запроса,
+  /// остальное PeerProfileScreen загрузит по id.
+  void _openSenderProfile(Message message) {
+    if (message.senderId <= 0 || message.senderId == _session.userId) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PeerProfileScreen(
+          userId: message.senderId,
+          fallbackName: message.senderNickname ?? 'Пользователь',
+        ),
+      ),
+    );
+  }
+
   Future<void> _openInfo() async {
     final chat = _chat;
     if (chat == null || _isFavorites) return;
@@ -2101,6 +2116,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     ? null
                     : () => _showMessageActions(message),
                 onTap: _selectionMode ? () => _toggleSelected(message) : null,
+                onSenderTap: showSender && _isGroup && !_isChannel
+                    ? () => _openSenderProfile(message)
+                    : null,
                 onImageTap: _selectionMode
                     ? (_) => _toggleSelected(message)
                     : (index) => _openImage(message, index),
