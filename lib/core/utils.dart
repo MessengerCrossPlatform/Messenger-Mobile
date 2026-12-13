@@ -115,6 +115,9 @@ String subscribersLabel(int count) =>
 String viewsLabel(int count) =>
     '$count ${pluralRu(count, 'просмотр', 'просмотра', 'просмотров')}';
 
+String messagesLabel(int count) =>
+    '$count ${pluralRu(count, 'сообщение', 'сообщения', 'сообщений')}';
+
 bool isValidUsername(String value) {
   for (final rune in value.runes) {
     final isLatin = (rune >= 0x41 && rune <= 0x5A) ||

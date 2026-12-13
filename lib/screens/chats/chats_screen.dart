@@ -3,11 +3,13 @@ import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
+import '../../core/theme.dart';
 import '../../models/chat.dart';
 import '../../widgets/chat_tile.dart';
 import '../../widgets/empty_state.dart';
 import 'chat_screen.dart';
 import 'new_chat_screen.dart';
+import 'search_screen.dart';
 
 class ChatsScreen extends StatefulWidget {
   const ChatsScreen({super.key});
@@ -17,9 +19,6 @@ class ChatsScreen extends StatefulWidget {
 }
 
 class _ChatsScreenState extends State<ChatsScreen> {
-  final TextEditingController _search = TextEditingController();
-  String _query = '';
-
   @override
   void initState() {
     super.initState();
@@ -32,10 +31,12 @@ class _ChatsScreenState extends State<ChatsScreen> {
     });
   }
 
-  @override
-  void dispose() {
-    _search.dispose();
-    super.dispose();
+  /// Поиск открывается отдельным экраном: он ищет по всей истории сообщений.
+  Future<void> _openSearch() async {
+    final chat = await Navigator.of(context)
+        .push<Chat>(MaterialPageRoute(builder: (_) => const SearchScreen()));
+    if (!mounted || chat == null) return;
+    await _openChat(chat);
   }
 
   Future<void> _openChat(Chat chat) async {
@@ -187,16 +188,6 @@ class _ChatsScreenState extends State<ChatsScreen> {
   @override
   Widget build(BuildContext context) {
     final appState = context.watch<AppState>();
-    final query = _query.trim().toLowerCase();
-    final chats = query.isEmpty
-        ? appState.chats
-        : appState.chats
-              .where(
-                (chat) =>
-                    chat.title.toLowerCase().contains(query) ||
-                    (chat.lastMessage ?? '').toLowerCase().contains(query),
-              )
-              .toList();
 
     return Scaffold(
       appBar: AppBar(
@@ -215,28 +206,46 @@ class _ChatsScreenState extends State<ChatsScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-            child: TextField(
-              controller: _search,
-              onChanged: (value) => setState(() => _query = value),
-              decoration: InputDecoration(
-                hintText: 'Поиск по чатам',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                        onPressed: () {
-                          _search.clear();
-                          setState(() => _query = '');
-                        },
-                        icon: const Icon(Icons.close_rounded),
+            child: Material(
+              color: Theme.of(context).inputDecorationTheme.fillColor,
+              borderRadius: BorderRadius.circular(14),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(14),
+                onTap: _openSearch,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 13,
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.search_rounded,
+                        size: 20,
+                        color: AppTheme.subtleText(context),
                       ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Поиск по чатам и сообщениям',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            color: AppTheme.subtleText(context),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: appState.refreshAll,
-              child: _buildBody(appState, chats),
+              child: _buildBody(appState),
             ),
           ),
         ],
@@ -244,7 +253,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     );
   }
 
-  Widget _buildBody(AppState appState, List<Chat> chats) {
+  Widget _buildBody(AppState appState) {
     if (appState.loadingChats && appState.chats.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -268,26 +277,21 @@ class _ChatsScreenState extends State<ChatsScreen> {
       );
     }
 
+    final chats = appState.chats;
     if (chats.isEmpty) {
       return ListView(
         physics: const AlwaysScrollableScrollPhysics(),
         children: [
           const SizedBox(height: 60),
           EmptyState(
-            icon: _query.isEmpty
-                ? Icons.chat_bubble_outline_rounded
-                : Icons.search_off_rounded,
-            title: _query.isEmpty ? 'Пока нет чатов' : 'Ничего не найдено',
-            message: _query.isEmpty
-                ? 'Начните переписку с другом или создайте группу.'
-                : 'Попробуйте изменить запрос.',
-            action: _query.isEmpty
-                ? FilledButton.icon(
-                    onPressed: _openNewChat,
-                    icon: const Icon(Icons.add_rounded),
-                    label: const Text('Начать общение'),
-                  )
-                : null,
+            icon: Icons.chat_bubble_outline_rounded,
+            title: 'Пока нет чатов',
+            message: 'Начните переписку с другом или создайте группу.',
+            action: FilledButton.icon(
+              onPressed: _openNewChat,
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Начать общение'),
+            ),
           ),
         ],
       );

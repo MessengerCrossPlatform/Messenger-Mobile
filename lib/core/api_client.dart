@@ -7,6 +7,7 @@ import 'package:http_parser/http_parser.dart';
 
 import '../models/chat.dart';
 import '../models/chat_member.dart';
+import '../models/chat_search.dart';
 import '../models/message.dart';
 import '../models/message_reader.dart';
 import '../models/message_reaction.dart';
@@ -363,6 +364,16 @@ class ApiClient {
     final data = await _requestJson('GET', '/api/chats');
     final map = Map<String, dynamic>.from(data as Map);
     return _list(map['chats']).map(Chat.fromJson).toList();
+  }
+
+  /// Поиск по всей истории: сервер возвращает чаты с фрагментами сообщений.
+  Future<List<ChatSearchResult>> searchChats(String query) async {
+    final suffix = query.trim().isEmpty
+        ? ''
+        : '?q=${Uri.encodeQueryComponent(query.trim())}';
+    final data = await _requestJson('GET', '/api/chats/search$suffix');
+    final map = Map<String, dynamic>.from(data as Map);
+    return _list(map['results']).map(ChatSearchResult.fromJson).toList();
   }
 
   Future<PresenceSnapshot> getPresence() async {
