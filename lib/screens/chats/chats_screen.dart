@@ -31,7 +31,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     });
   }
 
-  /// Поиск открывается отдельным экраном: он ищет по всей истории сообщений.
+  /// Поиск открывается отдельным экраном: он ищет по всей истории сообщений
   Future<void> _openSearch() async {
     final chat = await Navigator.of(context)
         .push<Chat>(MaterialPageRoute(builder: (_) => const SearchScreen()));
