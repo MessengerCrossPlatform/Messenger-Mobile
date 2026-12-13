@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.11",
-      "versionDate": "2026-12-12T10:18:05Z",
-      "versionDescription": "Обновление Messenger 1.1.11 (build 14): feat: профиль автора и новая иконка",
+      "version": "1.1.12",
+      "versionDate": "2026-12-13T19:07:05Z",
+      "versionDescription": "Обновление Messenger 1.1.12 (build 15): Fix unused maxLines parameter in search results",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 9490925,
+      "size": 9504582,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
