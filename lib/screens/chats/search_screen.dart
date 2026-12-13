@@ -541,13 +541,11 @@ class _HighlightedText extends StatelessWidget {
   final String text;
   final String query;
   final TextStyle style;
-  final int maxLines;
 
   const _HighlightedText({
     required this.text,
     required this.query,
     required this.style,
-    this.maxLines = 2,
   });
 
   @override
@@ -583,7 +581,7 @@ class _HighlightedText extends StatelessWidget {
 
     return Text.rich(
       TextSpan(style: style, children: spans),
-      maxLines: maxLines,
+      maxLines: 2,
       overflow: TextOverflow.ellipsis,
     );
   }
