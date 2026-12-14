@@ -20,6 +20,9 @@ class Chat {
   final bool isPinned;
   final DateTime? pinnedAt;
 
+  /// «Без звука»: push по чату не приходит, но бейдж непрочитанных остаётся.
+  final bool isMuted;
+
   const Chat({
     required this.id,
     required this.title,
@@ -37,6 +40,7 @@ class Chat {
     this.isSubscribed = false,
     this.isPinned = false,
     this.pinnedAt,
+    this.isMuted = false,
   });
 
   factory Chat.fromJson(Map<String, dynamic> json) {
@@ -57,6 +61,7 @@ class Chat {
       isSubscribed: jsonBool(json['is_subscribed']),
       isPinned: jsonBool(json['is_pinned']),
       pinnedAt: jsonDate(json['pinned_at']),
+      isMuted: jsonBool(json['is_muted']),
     );
   }
 
@@ -80,6 +85,7 @@ class Chat {
     bool? isSubscribed,
     bool? isPinned,
     DateTime? pinnedAt,
+    bool? isMuted,
     String? lastMessage,
     DateTime? lastMessageAt,
   }) {
@@ -100,6 +106,7 @@ class Chat {
       isSubscribed: isSubscribed ?? this.isSubscribed,
       isPinned: isPinned ?? this.isPinned,
       pinnedAt: pinnedAt ?? this.pinnedAt,
+      isMuted: isMuted ?? this.isMuted,
     );
   }
 }

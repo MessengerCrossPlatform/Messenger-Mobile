@@ -101,6 +101,19 @@ class _ChatsScreenState extends State<ChatsScreen> {
               ),
               ListTile(
                 leading: Icon(
+                  chat.isMuted
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                ),
+                title: Text(
+                  chat.isMuted
+                      ? 'Включить уведомления'
+                      : 'Выключить уведомления',
+                ),
+                onTap: () => Navigator.pop(sheetContext, 'mute'),
+              ),
+              ListTile(
+                leading: Icon(
                   Icons.delete_outline_rounded,
                   color: Theme.of(context).colorScheme.error,
                 ),
@@ -120,6 +133,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
     if (!mounted || action == null) return;
     if (action == 'pin') {
       await _togglePin(chat);
+    } else if (action == 'mute') {
+      await _toggleMute(chat);
     } else if (action == 'delete') {
       await _deleteChat(chat);
     }
@@ -136,6 +151,27 @@ class _ChatsScreenState extends State<ChatsScreen> {
       }
       if (!mounted) return;
       showAppSnack(context, chat.isPinned ? 'Чат откреплён' : 'Чат закреплён');
+      await appState.loadChats(showLoading: false);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _toggleMute(Chat chat) async {
+    final api = context.read<ApiClient>();
+    final appState = context.read<AppState>();
+    try {
+      if (chat.isMuted) {
+        await api.unmuteChat(chat.id);
+      } else {
+        await api.muteChat(chat.id);
+      }
+      if (!mounted) return;
+      showAppSnack(
+        context,
+        chat.isMuted ? 'Уведомления включены' : 'Уведомления выключены',
+      );
       await appState.loadChats(showLoading: false);
     } on ApiException catch (error) {
       if (!mounted) return;

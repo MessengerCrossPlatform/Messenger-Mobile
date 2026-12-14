@@ -111,6 +111,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   int _lastRead = 0;
   bool _contactBannerDismissed = false;
   bool _subscribing = false;
+  bool _muting = false;
 
   Session get _session => context.read<Session>();
   ApiClient get _api => context.read<ApiClient>();
@@ -1488,6 +1489,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _toggleMute() async {
+    final chat = _chat;
+    if (chat == null || _muting) return;
+    setState(() => _muting = true);
+    try {
+      if (chat.isMuted) {
+        await _api.unmuteChat(chat.id);
+      } else {
+        await _api.muteChat(chat.id);
+      }
+      final updated = chat.copyWith(isMuted: !chat.isMuted);
+      if (!mounted) return;
+      setState(() => _chat = updated);
+      _app.updateChatLocal(updated);
+      showAppSnack(
+        context,
+        updated.isMuted ? 'Уведомления выключены' : 'Уведомления включены',
+      );
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _muting = false);
+    }
+  }
+
   Future<void> _toggleSubscribe() async {
     final chat = _chat;
     if (chat == null || !chat.isChannel || _subscribing) return;
@@ -1593,6 +1620,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     switch (value) {
       case 'info':
         await _openInfo();
+        break;
+      case 'mute':
+        await _toggleMute();
         break;
       case 'contact':
         await _addPeerContact();
@@ -1768,6 +1798,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 PopupMenuItem(
                   value: 'info',
                   child: _menuRow(Icons.info_outline_rounded, _infoLabel(chat)),
+                ),
+              );
+            }
+            if (!_isFavorites &&
+                chat != null &&
+                (!chat.isChannel || chat.isSubscribed)) {
+              items.add(
+                PopupMenuItem(
+                  value: 'mute',
+                  child: _menuRow(
+                    chat.isMuted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                    chat.isMuted
+                        ? 'Включить уведомления'
+                        : 'Выключить уведомления',
+                  ),
                 ),
               );
             }

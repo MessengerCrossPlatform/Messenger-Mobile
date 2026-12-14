@@ -458,6 +458,15 @@ class ApiClient {
     await _requestJson('DELETE', '/api/chats/$chatId/pin');
   }
 
+  /// «Без звука»: push по чату выключается, бейдж непрочитанных остаётся.
+  Future<void> muteChat(int chatId) async {
+    await _requestJson('POST', '/api/chats/$chatId/mute');
+  }
+
+  Future<void> unmuteChat(int chatId) async {
+    await _requestJson('DELETE', '/api/chats/$chatId/mute');
+  }
+
   /// Убирает чат из списка. Новое сообщение вернёт его обратно.
   Future<void> deleteChat(int chatId) async {
     await _requestJson('DELETE', '/api/chats/$chatId');
