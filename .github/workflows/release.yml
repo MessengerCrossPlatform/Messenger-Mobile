@@ -7,6 +7,14 @@ name: Сборка и релиз
 on:
   push:
     branches: [main]
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'ios/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - 'tool/ci/**'
+      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
