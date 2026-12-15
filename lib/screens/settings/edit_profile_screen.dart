@@ -120,22 +120,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final api = context.read<ApiClient>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Редактировать профиль'),
-        actions: [
-          TextButton(
-            onPressed: _saving ? null : _save,
-            child: _saving
-                ? const SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Сохранить'),
-          ),
-          const SizedBox(width: 6),
-        ],
-      ),
+      appBar: AppBar(title: const Text('Редактировать профиль')),
       body: Form(
         key: _formKey,
         child: ListView(

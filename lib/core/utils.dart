@@ -39,6 +39,19 @@ DateTime? parseServerDate(dynamic value) {
   var text = value.toString().trim();
   if (text.isEmpty) return null;
   text = text.replaceFirst(' ', 'T');
+
+  // Дата без времени — это календарный день, а не момент UTC. Если
+  // приписать к ней Z, DateTime.parse не разберёт строку, а пересчёт
+  // в локальную зону сдвинул бы день рождения на сутки.
+  if (RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(text)) {
+    final parts = text.split('-');
+    return DateTime(
+      int.parse(parts[0]),
+      int.parse(parts[1]),
+      int.parse(parts[2]),
+    );
+  }
+
   if (!RegExp(r'(Z|[+-]\d{2}:?\d{2})$').hasMatch(text)) {
     text = '${text}Z';
   }

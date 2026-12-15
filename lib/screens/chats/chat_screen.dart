@@ -27,6 +27,7 @@ import '../../widgets/message_bubble.dart';
 import '../../widgets/message_readers_sheet.dart';
 import '../../widgets/message_reactions_sheet.dart';
 import '../../widgets/reaction_choice.dart';
+import '../../widgets/swipe_to_reply.dart';
 import '../viewer/image_viewer_screen.dart';
 import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
@@ -2135,40 +2136,48 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             mainAxisSize: MainAxisSize.min,
             children: [
               if (showDate) _DateSeparator(date: message.createdAt),
-              MessageBubble(
-                message: message,
-                isMine: mine,
-                showSender: showSender,
-                showStatus: mine && !_isFavorites && !_isChannel,
-                isChannel: _isChannel,
-                selectionMode: _selectionMode,
-                selected: _selected.contains(message.id),
-                imageUrls: _mediaUrls(message),
-                audioUrl: _api.mediaUrl(message.audioUrl),
-                videoNoteUrl: _api.mediaUrl(message.videoNoteUrl),
-                canReact: canReact,
-                onReactionTap: (emoji) => _toggleReaction(message, emoji),
-                onReactionLongPress: !_isFavorites && !_isChannel
-                    ? (emoji) =>
-                          _showReactionDetails(message, initialEmoji: emoji)
-                    : null,
-                onDoubleTap: !_selectionMode && canReact
-                    ? () => _toggleReaction(message, _session.quickReaction)
-                    : null,
-                onStatusTap:
-                    mine && !_isFavorites && !_isChannel && !message.isDeleted
-                    ? () => _showReaders(message)
-                    : null,
-                onLongPress: _selectionMode || message.isDeleted
-                    ? null
-                    : () => _showMessageActions(message),
-                onTap: _selectionMode ? () => _toggleSelected(message) : null,
-                onSenderTap: showSender && _isGroup && !_isChannel
-                    ? () => _openSenderProfile(message)
-                    : null,
-                onImageTap: _selectionMode
-                    ? (_) => _toggleSelected(message)
-                    : (index) => _openImage(message, index),
+              SwipeToReply(
+                identity: message.id,
+                enabled:
+                    !_selectionMode && !_isChannel && !message.isDeleted,
+                onReply: () => _startReply(message),
+                child: MessageBubble(
+                  message: message,
+                  isMine: mine,
+                  showSender: showSender,
+                  showStatus: mine && !_isFavorites && !_isChannel,
+                  isChannel: _isChannel,
+                  selectionMode: _selectionMode,
+                  selected: _selected.contains(message.id),
+                  imageUrls: _mediaUrls(message),
+                  audioUrl: _api.mediaUrl(message.audioUrl),
+                  videoNoteUrl: _api.mediaUrl(message.videoNoteUrl),
+                  canReact: canReact,
+                  onReactionTap: (emoji) => _toggleReaction(message, emoji),
+                  onReactionLongPress: !_isFavorites && !_isChannel
+                      ? (emoji) =>
+                            _showReactionDetails(message, initialEmoji: emoji)
+                      : null,
+                  onDoubleTap: !_selectionMode && canReact
+                      ? () => _toggleReaction(message, _session.quickReaction)
+                      : null,
+                  onStatusTap:
+                      mine && !_isFavorites && !_isChannel && !message.isDeleted
+                      ? () => _showReaders(message)
+                      : null,
+                  onLongPress: _selectionMode || message.isDeleted
+                      ? null
+                      : () => _showMessageActions(message),
+                  onTap: _selectionMode
+                      ? () => _toggleSelected(message)
+                      : null,
+                  onSenderTap: showSender && _isGroup && !_isChannel
+                      ? () => _openSenderProfile(message)
+                      : null,
+                  onImageTap: _selectionMode
+                      ? (_) => _toggleSelected(message)
+                      : (index) => _openImage(message, index),
+                ),
               ),
             ],
           ),
