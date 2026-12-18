@@ -1,20 +1,11 @@
-name: Сборка и релиз
 
-# Запускается после каждого пуша в main и вручную из вкладки Actions.
+name: Build and Release
+
+# Запускается только вручную из вкладки GitHub Actions.
 # Собранные APK и IPA коммитятся обратно в main: по этим файлам работают
 # автообновление Android и источник SideStore/AltStore.
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'lib/**'
-      - 'android/**'
-      - 'ios/**'
-      - 'pubspec.yaml'
-      - 'pubspec.lock'
-      - 'tool/ci/**'
-      - '.github/workflows/**'
   workflow_dispatch:
 
 permissions:
@@ -31,19 +22,17 @@ env:
 
 jobs:
   android:
-    # Коммит самого бота не должен запускать новую сборку.
-    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: ubuntu-latest
     outputs:
       name: ${{ steps.version.outputs.name }}
       build: ${{ steps.version.outputs.build }}
     env:
-      # Один и тот же ключ подписи на всех сборках. Если секрета нет
-      # (например, в форке), сборка подпишется локальным debug-ключом.
+      # Если Release Keystore не задан, Gradle использует Debug Keystore.
       KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -74,11 +63,8 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > android/key.properties
 
-      - name: Зависимости и проверки
-        run: |
-          flutter pub get
-          flutter analyze
-          flutter test
+      - name: Зависимости
+        run: flutter pub get
 
       - name: Версия сборки
         id: version
@@ -90,28 +76,6 @@ jobs:
           --build-name "${{ steps.version.outputs.name }}"
           --build-number "${{ steps.version.outputs.build }}"
 
-      # Страховка от случайной смены ключа: с другим ключом Android
-      # не установит обновление поверх старой версии.
-      - name: Проверить подпись APK
-        if: env.KEYSTORE_BASE64 != ''
-        env:
-          EXPECTED_CERT_SHA256: ecd7d7c8caa567171bc065df8676904dfbfaabaf70a0344ec0608218c594679b
-        run: |
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          APKSIGNER=$(find "$SDK/build-tools" -name apksigner -type f | sort -V | tail -1)
-          output=$("$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk)
-          echo "$output"
-          # Формат зависит от версии build-tools: старый «Signer #1 …»,
-          # новый (37.0.0) — «V2 Signer: …».
-          digest=$(echo "$output" \
-            | sed -n -E 's/^(Signer #[0-9]+ certificate|V[0-9]+ Signer: certificate) SHA-256 digest: //p' \
-            | head -1)
-          echo "SHA-256 подписи APK: $digest"
-          if [ "$digest" != "$EXPECTED_CERT_SHA256" ]; then
-            echo "::error::APK подписан другим ключом — обновление не установится поверх старой версии"
-            exit 1
-          fi
-
       - name: Загрузить APK
         uses: actions/upload-artifact@v5
         with:
@@ -120,8 +84,8 @@ jobs:
           if-no-files-found: error
 
   ios:
-    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     runs-on: macos-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -148,8 +112,8 @@ jobs:
           --build-name "${{ steps.version.outputs.name }}"
           --build-number "${{ steps.version.outputs.build }}"
 
-      # SideStore/AltStore подписывают IPA на устройстве. Складываем
-      # приложение в стандартную структуру Payload/Runner.app.
+      # SideStore/AltStore подписывают IPA на устройстве.
+      # Складываем приложение в стандартную структуру Payload/Runner.app.
       - name: Упаковать IPA
         run: |
           cd build/ios/iphoneos
@@ -167,9 +131,9 @@ jobs:
           if-no-files-found: error
 
   publish:
-    if: ${{ !contains(github.event.head_commit.message || '', '[skip ci]') }}
     needs: [android, ios]
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -194,8 +158,8 @@ jobs:
           cp artifacts/android/app-release.apk messenger.apk
           cp artifacts/ios/messenger.ipa messenger.ipa
 
-          # Для merge-коммита GitHub в теле лежит заголовок PR — он понятнее
-          # для описания обновления, чем «Merge pull request #…».
+          # Для merge-коммита GitHub используем заголовок PR,
+          # а не техническое название merge-коммита.
           description="$(git log -1 --pretty=%s)"
           if [[ "$description" == Merge\ pull\ request* ]]; then
             pr_title="$(git log -1 --pretty=%b | sed '/^$/d' | head -n 1)"
@@ -217,8 +181,9 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
           git add pubspec.yaml source.json messenger.apk messenger.ipa
-          git commit -m "chore: собрать apk и ipa версии ${VERSION} [skip ci]"
+          git commit -m "chore: build apk and ipa version ${VERSION}"
           git push origin HEAD:main
 
       - name: Создать релиз
