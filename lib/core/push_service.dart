@@ -52,10 +52,12 @@ class PushService extends ChangeNotifier {
   StreamSubscription<String>? _tokenSub;
   bool _wasLoggedIn = false;
   bool _notificationsWereEnabled = true;
+  String? _wasAccountId;
 
   PushService({required this.session, required this.api}) {
     _wasLoggedIn = session.isLoggedIn;
     _notificationsWereEnabled = session.notificationsEnabled;
+    _wasAccountId = session.activeAccountId;
     session.addListener(_onSessionChanged);
   }
 
@@ -179,14 +181,19 @@ class PushService extends ChangeNotifier {
   void _onSessionChanged() {
     final loggedIn = session.isLoggedIn;
     final enabled = session.notificationsEnabled;
+    final accountId = session.activeAccountId;
 
     // Сессия уведомляет о любом изменении: тема, масштаб, обои. Регистрировать
-    // токен заново нужно только при входе или переключении уведомлений.
-    if (loggedIn == _wasLoggedIn && enabled == _notificationsWereEnabled) {
+    // токен заново нужно только при входе, смене аккаунта или переключении
+    // уведомлений. Сервер перепривязывает FCM-токен к новому владельцу.
+    if (loggedIn == _wasLoggedIn &&
+        enabled == _notificationsWereEnabled &&
+        accountId == _wasAccountId) {
       return;
     }
     _wasLoggedIn = loggedIn;
     _notificationsWereEnabled = enabled;
+    _wasAccountId = accountId;
 
     if (loggedIn && enabled) {
       if (!_initialized) {

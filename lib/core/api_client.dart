@@ -88,9 +88,17 @@ class ApiClient {
     return '${session.baseUrl}$path';
   }
 
-  String? mediaUrl(String? path) {
+  String? mediaUrl(String? path) => mediaUrlForBase(session.baseUrl, path);
+
+  /// Ссылка на файл для конкретного адреса сервера: сохранённый аккаунт
+  /// может относиться к другому серверу, чем текущий активный.
+  String? mediaUrlForBase(String baseUrl, String? path) {
     if (path == null || path.isEmpty) return null;
-    return absoluteUrl(path);
+    if (path.startsWith('http://') || path.startsWith('https://')) return path;
+    final base = baseUrl.endsWith('/')
+        ? baseUrl.substring(0, baseUrl.length - 1)
+        : baseUrl;
+    return '$base$path';
   }
 
   Map<String, String> _headers({bool auth = true}) {
@@ -109,6 +117,7 @@ class ApiClient {
     bool auth = true,
     Duration timeout = const Duration(seconds: 25),
   }) async {
+    final usedToken = auth ? session.token : null;
     try {
       final request = http.Request(method, Uri.parse(absoluteUrl(path)));
       request.headers.addAll(_headers(auth: auth));
@@ -118,7 +127,12 @@ class ApiClient {
       }
       final streamed = await _client.send(request).timeout(timeout);
       final bytes = await streamed.stream.toBytes();
-      return _decode(streamed.statusCode, bytes, auth: auth);
+      return _decode(
+        streamed.statusCode,
+        bytes,
+        auth: auth,
+        usedToken: usedToken,
+      );
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -139,6 +153,7 @@ class ApiClient {
     bool auth = true,
     Duration timeout = const Duration(seconds: 60),
   }) async {
+    final usedToken = auth ? session.token : null;
     try {
       final request = http.MultipartRequest(
         method,
@@ -168,7 +183,12 @@ class ApiClient {
       }
       final streamed = await _client.send(request).timeout(timeout);
       final bytes = await streamed.stream.toBytes();
-      return _decode(streamed.statusCode, bytes, auth: auth);
+      return _decode(
+        streamed.statusCode,
+        bytes,
+        auth: auth,
+        usedToken: usedToken,
+      );
     } on ApiException {
       rethrow;
     } on TimeoutException {
@@ -180,7 +200,12 @@ class ApiClient {
     }
   }
 
-  dynamic _decode(int status, List<int> bytes, {bool auth = true}) {
+  dynamic _decode(
+    int status,
+    List<int> bytes, {
+    bool auth = true,
+    String? usedToken,
+  }) {
     final raw = utf8.decode(bytes, allowMalformed: true).trim();
     dynamic data;
     if (raw.isNotEmpty) {
@@ -194,7 +219,11 @@ class ApiClient {
     if (status >= 200 && status < 300) return data;
 
     if (status == 401 && auth) {
-      onUnauthorized?.call();
+      // Пока запрос летел, пользователь мог переключить аккаунт: запоздавший
+      // 401 от прежнего токена не должен разлогинивать новый аккаунт.
+      if (usedToken == null || session.token == usedToken) {
+        onUnauthorized?.call();
+      }
     }
 
     var message = 'Ошибка сервера ($status)';

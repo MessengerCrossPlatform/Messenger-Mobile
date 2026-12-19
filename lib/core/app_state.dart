@@ -29,6 +29,7 @@ class AppState extends ChangeNotifier {
   Timer? _refreshTimer;
   int _chatsGeneration = 0;
   bool _running = false;
+  String? _activeAccountId;
 
   AppState({
     required this.session,
@@ -56,22 +57,26 @@ class AppState extends ChangeNotifier {
   }
 
   void _onSessionChanged() {
-    if (session.isLoggedIn && !_running) {
-      _start();
-    } else if (!session.isLoggedIn && _running) {
-      _stop();
-    }
+    final accountId = session.activeAccountId;
+    if (accountId == _activeAccountId) return;
+    // Аккаунт сменился без выхода: старые чаты, присутствие и сокет
+    // принадлежат прежнему пользователю — перезапускаем всё заново.
+    if (_running) _stop();
+    if (accountId != null) _start();
   }
 
   void _onUnauthorized() {
     if (session.isLoggedIn) {
-      session.clear();
+      // Протух только токен активного аккаунта: убираем его из реестра
+      // устройства, остальные сохранённые аккаунты остаются.
+      session.removeActiveAccount();
     }
   }
 
   void _start() {
     if (_running) return;
     _running = true;
+    _activeAccountId = session.activeAccountId;
     _eventsSub = realtime.events.listen(_onRealtimeEvent);
     // Подключение не блокирует загрузку списка: если сервер недоступен,
     // чаты всё равно попробуют загрузиться и покажут понятную ошибку.
@@ -82,6 +87,7 @@ class AppState extends ChangeNotifier {
 
   void _stop() {
     _running = false;
+    _activeAccountId = null;
     _eventsSub?.cancel();
     _eventsSub = null;
     _refreshTimer?.cancel();

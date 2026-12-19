@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/saved_account.dart';
 import 'designs.dart';
 import 'reactions.dart';
 
@@ -11,6 +12,9 @@ import 'reactions.dart';
 /// Всё хранится в SharedPreferences и переживает перезапуск приложения.
 /// Тема, дизайн, масштаб, обои и порядок кнопок навигации — клиентские
 /// настройки, они не сбрасываются при выходе из аккаунта.
+///
+/// Здесь же хранится реестр аккаунтов устройства: вошедшие аккаунты
+/// запоминаются, чтобы переключаться между ними без пароля.
 class Session extends ChangeNotifier {
   static const String defaultBaseUrl = 'http://92.63.97.79:8000';
 
@@ -41,8 +45,10 @@ class Session extends ChangeNotifier {
   static const String _kNotificationsEnabled = 'messenger_notifications';
   static const String _kQuickReaction = 'messenger_quick_reaction';
   static const String _kNavOrder = 'messenger_nav_order';
+  static const String _kAccounts = 'messenger_accounts';
 
   SharedPreferences? _prefs;
+  List<SavedAccount> _accounts = <SavedAccount>[];
 
   String _baseUrl = defaultBaseUrl;
   String? _token;
@@ -94,6 +100,24 @@ class Session extends ChangeNotifier {
   bool get isLoggedIn => _token != null && _userId != null;
   bool get isLightTheme => _theme == 'light';
 
+  /// Аккаунты, в которые входили на этом устройстве (сначала недавние).
+  List<SavedAccount> get savedAccounts {
+    final list = List<SavedAccount>.of(_accounts);
+    list.sort((a, b) => b.lastUsedAt.compareTo(a.lastUsedAt));
+    return List<SavedAccount>.unmodifiable(list);
+  }
+
+  /// Ключ активного аккаунта в реестре устройства.
+  String? get activeAccountId {
+    if (!isLoggedIn) return null;
+    return '$_baseUrl|$_userId';
+  }
+
+  bool isActiveAccount(SavedAccount account) =>
+      isLoggedIn &&
+      account.userId == _userId &&
+      account.baseUrl == _baseUrl;
+
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
@@ -108,6 +132,25 @@ class Session extends ChangeNotifier {
     _username = prefs.getString(_kUsername) ?? '';
     _nickname = prefs.getString(_kNickname) ?? '';
     _avatarUrl = _emptyToNull(prefs.getString(_kAvatar));
+    _accounts = _decodeAccounts(prefs.getString(_kAccounts));
+    if (prefs.getString(_kAccounts) == null &&
+        _token != null &&
+        _userId != null) {
+      // Аккаунт вошёл до появления реестра — сохраняем его в список,
+      // чтобы он сразу появился в «Моих аккаунтах».
+      _accounts = <SavedAccount>[
+        SavedAccount(
+          userId: _userId!,
+          token: _token!,
+          username: _username,
+          nickname: _nickname,
+          avatarUrl: _avatarUrl,
+          baseUrl: _baseUrl,
+          lastUsedAt: DateTime.now(),
+        ),
+      ];
+      await _saveAccounts();
+    }
     _theme = prefs.getString(_kTheme) == 'light' ? 'light' : 'dark';
     _wallpaperUrl = _emptyToNull(prefs.getString(_kWallpaper));
     _design = designById(prefs.getString(_kDesign) ?? 'classic').id;
@@ -177,12 +220,77 @@ class Session extends ChangeNotifier {
   static String? _emptyToNull(String? value) =>
       value == null || value.isEmpty ? null : value;
 
+  static List<SavedAccount> _decodeAccounts(String? raw) {
+    if (raw == null || raw.isEmpty) return <SavedAccount>[];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return <SavedAccount>[];
+      final result = <SavedAccount>[];
+      final seen = <String>{};
+      for (final item in decoded) {
+        if (item is! Map) continue;
+        final account = SavedAccount.fromJson(Map<String, dynamic>.from(item));
+        if (account.userId <= 0 ||
+            account.token.isEmpty ||
+            account.baseUrl.isEmpty) {
+          continue;
+        }
+        if (seen.add(account.id)) result.add(account);
+      }
+      return result;
+    } catch (_) {
+      return <SavedAccount>[];
+    }
+  }
+
+  Future<void> _saveAccounts() async {
+    final raw = jsonEncode(_accounts.map((account) => account.toJson()).toList());
+    await _prefs?.setString(_kAccounts, raw);
+  }
+
+  void _upsertAccount(SavedAccount account) {
+    final index = _accounts.indexWhere((item) => item.id == account.id);
+    if (index >= 0) {
+      _accounts[index] = account;
+    } else {
+      _accounts.add(account);
+    }
+  }
+
+  /// Обновляет запись активного аккаунта в памяти. Возвращает, была ли
+  /// найдена запись (нужно, чтобы не переписывать реестр впустую).
+  bool _updateActiveAccountSync(
+    SavedAccount Function(SavedAccount account) update,
+  ) {
+    final id = activeAccountId;
+    if (id == null) return false;
+    final index = _accounts.indexWhere((account) => account.id == id);
+    if (index < 0) return false;
+    _accounts[index] = update(_accounts[index]);
+    return true;
+  }
+
   Future<void> saveLogin(Map<String, dynamic> data) async {
     _token = data['access_token'] as String?;
     _userId = (data['user_id'] as num?)?.toInt();
     _username = (data['username'] as String?) ?? '';
     _nickname = (data['nickname'] as String?) ?? '';
     _avatarUrl = _emptyToNull(data['avatar_url'] as String?);
+
+    final loggedIn = _token != null && _token!.isNotEmpty && _userId != null;
+    if (loggedIn) {
+      _upsertAccount(
+        SavedAccount(
+          userId: _userId!,
+          token: _token!,
+          username: _username,
+          nickname: _nickname,
+          avatarUrl: _avatarUrl,
+          baseUrl: _baseUrl,
+          lastUsedAt: DateTime.now(),
+        ),
+      );
+    }
 
     final prefs = _prefs;
     if (prefs != null) {
@@ -192,11 +300,14 @@ class Session extends ChangeNotifier {
         prefs.setString(_kUsername, _username),
         prefs.setString(_kNickname, _nickname),
         prefs.setString(_kAvatar, _avatarUrl ?? ''),
+        if (loggedIn) _saveAccounts(),
       ]);
     }
     notifyListeners();
   }
 
+  /// Выход из аккаунта: активная сессия снимается, но запись остаётся
+  /// в списке сохранённых — войти обратно можно одним нажатием.
   Future<void> clear() async {
     _token = null;
     _userId = null;
@@ -217,14 +328,82 @@ class Session extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Убирает активный аккаунт из реестра устройства и снимает сессию.
+  /// Используется, когда токен протух (401) или аккаунт удалён на сервере:
+  /// остальные сохранённые аккаунты при этом не трогаются.
+  Future<void> removeActiveAccount() async {
+    final id = activeAccountId;
+    if (id == null) {
+      if (isLoggedIn) await clear();
+      return;
+    }
+    final before = _accounts.length;
+    _accounts.removeWhere((account) => account.id == id);
+    if (_accounts.length != before) {
+      await _saveAccounts();
+    }
+    await clear();
+  }
+
+  /// Убирает сохранённый аккаунт с устройства. Активный при этом выходит.
+  Future<void> removeSavedAccount(String id) async {
+    final before = _accounts.length;
+    _accounts.removeWhere((account) => account.id == id);
+    if (_accounts.length == before) return;
+    await _saveAccounts();
+    if (activeAccountId == id) {
+      await clear();
+    } else {
+      notifyListeners();
+    }
+  }
+
+  /// Делает сохранённый аккаунт активным без запроса к серверу.
+  /// Возвращает false, если записи с таким id нет.
+  Future<bool> switchAccount(String id) async {
+    final index = _accounts.indexWhere((account) => account.id == id);
+    if (index < 0) return false;
+    final account = _accounts[index].copyWith(lastUsedAt: DateTime.now());
+    _accounts[index] = account;
+
+    _baseUrl = account.baseUrl;
+    _token = account.token;
+    _userId = account.userId;
+    _username = account.username;
+    _nickname = account.nickname;
+    _avatarUrl = account.avatarUrl;
+
+    final prefs = _prefs;
+    if (prefs != null) {
+      await Future.wait([
+        prefs.setString(_kBaseUrl, _baseUrl),
+        prefs.setString(_kToken, account.token),
+        prefs.setInt(_kUserId, account.userId),
+        prefs.setString(_kUsername, account.username),
+        prefs.setString(_kNickname, account.nickname),
+        prefs.setString(_kAvatar, account.avatarUrl ?? ''),
+        _saveAccounts(),
+      ]);
+    }
+    notifyListeners();
+    return true;
+  }
+
   Future<void> setIdentity({String? username, String? nickname}) async {
     if (username != null) _username = username;
     if (nickname != null) _nickname = nickname;
+    final changed = _updateActiveAccountSync(
+      (account) => account.copyWith(
+        username: _username,
+        nickname: _nickname,
+      ),
+    );
     final prefs = _prefs;
     if (prefs != null) {
       await Future.wait([
         prefs.setString(_kUsername, _username),
         prefs.setString(_kNickname, _nickname),
+        if (changed) _saveAccounts(),
       ]);
     }
     notifyListeners();
@@ -232,7 +411,16 @@ class Session extends ChangeNotifier {
 
   Future<void> setAvatar(String? url) async {
     _avatarUrl = _emptyToNull(url);
-    await _prefs?.setString(_kAvatar, _avatarUrl ?? '');
+    final changed = _updateActiveAccountSync(
+      (account) => account.withAvatar(_avatarUrl),
+    );
+    final prefs = _prefs;
+    if (prefs != null) {
+      await Future.wait([
+        prefs.setString(_kAvatar, _avatarUrl ?? ''),
+        if (changed) _saveAccounts(),
+      ]);
+    }
     notifyListeners();
   }
 

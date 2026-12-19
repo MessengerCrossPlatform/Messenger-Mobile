@@ -9,7 +9,8 @@ import '../../widgets/empty_state.dart';
 /// Удаление аккаунта: подтверждение паролем.
 ///
 /// Сервер помечает аккаунт удалённым и инвалидирует токен, поэтому после
-/// успеха сессия очищается и приложение возвращается ко входу.
+/// успеха сессия очищается, запись убирается с устройства, а приложение
+/// возвращается ко входу.
 class DeleteAccountScreen extends StatefulWidget {
   const DeleteAccountScreen({super.key});
 
@@ -60,7 +61,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
 
     try {
       await api.deleteAccount(password);
-      await session.clear();
+      await session.removeActiveAccount();
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } on ApiException catch (error) {

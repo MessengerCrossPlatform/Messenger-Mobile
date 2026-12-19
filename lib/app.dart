@@ -53,7 +53,15 @@ class MessengerApp extends StatelessWidget {
           ),
         );
       },
-      home: session.isLoggedIn ? const HomeShell() : const AuthScreen(),
+      // Ключ по активному аккаунту: при мгновенном переключении всё дерево
+      // вкладок пересоздаётся и не показывает данные прежнего пользователя.
+      home: session.isLoggedIn
+          ? HomeShell(
+              key: ValueKey<String>(
+                session.activeAccountId ?? '${session.userId}',
+              ),
+            )
+          : const AuthScreen(),
     );
   }
 }

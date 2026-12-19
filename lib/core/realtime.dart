@@ -22,6 +22,9 @@ class RealtimeClient {
   bool _manuallyClosed = false;
   bool _connecting = false;
   int _backoffMs = 1000;
+  // Номер попытки подключения: после disconnect() старые попытки, которые
+  // ещё не успели открыться, не должны перебивать новое соединение.
+  int _generation = 0;
 
   final Set<int> _seen = <int>{};
   final Map<int, int> _typingSentAt = <int, int>{};
@@ -53,6 +56,7 @@ class RealtimeClient {
     final userId = session.userId;
     if (token == null || token.isEmpty || userId == null) return;
 
+    final generation = _generation;
     _connecting = true;
     WebSocketChannel? channel;
     try {
@@ -65,7 +69,7 @@ class RealtimeClient {
       channel = WebSocketChannel.connect(uri);
       await channel.ready.timeout(const Duration(seconds: 12));
 
-      if (_manuallyClosed) {
+      if (_manuallyClosed || generation != _generation) {
         await channel.sink.close();
         return;
       }
@@ -86,9 +90,9 @@ class RealtimeClient {
       } catch (_) {
         // Сокет мог не открыться — закрывать нечего.
       }
-      _scheduleRetry();
+      if (generation == _generation) _scheduleRetry();
     } finally {
-      _connecting = false;
+      if (generation == _generation) _connecting = false;
     }
   }
 
@@ -179,13 +183,16 @@ class RealtimeClient {
 
   Future<void> disconnect() async {
     _manuallyClosed = true;
+    _generation++;
+    _connecting = false;
     _retryTimer?.cancel();
     _retryTimer = null;
-    await _subscription?.cancel();
+    final subscription = _subscription;
     _subscription = null;
     final channel = _channel;
     _channel = null;
     if (connected.value) connected.value = false;
+    await subscription?.cancel();
     try {
       await channel?.sink.close();
     } catch (_) {

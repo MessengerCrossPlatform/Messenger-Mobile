@@ -7,10 +7,12 @@ import '../../core/push_service.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
+import '../../models/saved_account.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
+import '../auth/auth_screen.dart';
 import 'chat_settings_screen.dart';
 import 'customization_screen.dart';
 import 'delete_account_screen.dart';
@@ -121,13 +123,166 @@ class SettingsScreenState extends State<SettingsScreen> {
     final ok = await confirmAction(
       context,
       title: 'Выйти из аккаунта?',
-      message: 'История чатов останется на сервере — войти можно снова.',
+      message: 'Аккаунт останется в списке на этом устройстве — '
+          'вернуться в него можно одним нажатием.',
       confirmLabel: 'Выйти',
       destructive: true,
     );
     if (!ok || !mounted) return;
     await _push.unregisterCurrent();
     await _session.clear();
+  }
+
+  Future<void> _addAccount() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AuthScreen(addAccount: true)),
+    );
+  }
+
+  Future<void> _switchAccount(SavedAccount account) async {
+    final session = context.read<Session>();
+    if (session.isActiveAccount(account)) return;
+
+    // Токен протух — открываем экран входа с подставленным логином.
+    if (account.isTokenExpired) {
+      showAppSnack(
+        context,
+        'Сессия истекла — введите пароль, чтобы войти снова',
+        error: true,
+      );
+      await _addAccountFor(account);
+      return;
+    }
+
+    final switched = await session.switchAccount(account.id);
+    if (!mounted) return;
+    if (!switched) {
+      showAppSnack(context, 'Не удалось открыть аккаунт', error: true);
+    }
+  }
+
+  Future<void> _addAccountFor(SavedAccount account) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => AuthScreen(
+          addAccount: true,
+          initialUsername: account.usernameWithoutAt,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _removeSavedAccount(SavedAccount account) async {
+    final username = account.usernameWithoutAt;
+    final ok = await confirmAction(
+      context,
+      title: 'Убрать аккаунт с устройства?',
+      message: username.isEmpty
+          ? 'Аккаунт останется на сервере — войти в него можно будет по паролю.'
+          : 'Аккаунт @$username останется на сервере. Войти в него можно будет по паролю.',
+      confirmLabel: 'Убрать',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await context.read<Session>().removeSavedAccount(account.id);
+  }
+
+  Widget _buildAccountTile(
+    SavedAccount account,
+    Session session,
+    ApiClient api,
+    ColorScheme scheme,
+    Color subtle,
+  ) {
+    final active = session.isActiveAccount(account);
+    final expired = !active && account.isTokenExpired;
+    final name = account.displayName.trim().isEmpty
+        ? '?'
+        : account.displayName.trim();
+    final username = account.usernameWithoutAt;
+    final subtitle = username.isEmpty
+        ? (expired ? 'Сессия истекла' : '')
+        : expired
+            ? '@$username · сессия истекла'
+            : '@$username';
+
+    return ListTile(
+      contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+      leading: AppAvatar(
+        name: name,
+        imageUrl: api.mediaUrlForBase(account.baseUrl, account.avatarUrl),
+        size: 42,
+      ),
+      title: Row(
+        children: [
+          Flexible(
+            child: Text(
+              name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (active) ...[
+            const SizedBox(width: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(
+                color: scheme.primary.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                'Активный',
+                style: TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w700,
+                  color: scheme.primary,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+      subtitle: subtitle.isEmpty
+          ? null
+          : Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: expired ? scheme.error : subtle,
+              ),
+            ),
+      trailing: active
+          ? null
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                IconButton(
+                  tooltip: 'Убрать с устройства',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => _removeSavedAccount(account),
+                  icon: Icon(
+                    Icons.close_rounded,
+                    size: 18,
+                    color: subtle,
+                  ),
+                ),
+                Icon(
+                  expired
+                      ? Icons.lock_clock_rounded
+                      : Icons.chevron_right_rounded,
+                  size: 20,
+                  color: subtle,
+                ),
+              ],
+            ),
+      onTap: active ? null : () => _switchAccount(account),
+    );
   }
 
   Future<void> _deleteAccount() async {
@@ -141,9 +296,11 @@ class SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final session = context.watch<Session>();
+    final api = context.read<ApiClient>();
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
     final me = _me;
+    final accounts = session.savedAccounts;
     final name = me?.nickname ?? session.nickname;
     final username = me?.usernameWithoutAt ?? session.username;
     final avatar = me?.avatarUrl ?? session.avatarUrl;
@@ -314,6 +471,56 @@ class SettingsScreenState extends State<SettingsScreen> {
                     value: me?.birthDate == null
                         ? 'Не указана'
                         : formatBirthDate(me!.birthDate!),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            const _SectionTitle('Мои аккаунты'),
+            const SizedBox(height: 6),
+            _SettingsCard(
+              child: Column(
+                children: [
+                  for (final account in accounts) ...[
+                    _buildAccountTile(account, session, api, scheme, subtle),
+                    const ThinDivider(),
+                  ],
+                  if (accounts.isEmpty) ...[
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'Аккаунты, в которые вы входили на этом устройстве, '
+                          'появятся здесь.',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            height: 1.4,
+                            color: subtle,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const ThinDivider(),
+                  ],
+                  ListTile(
+                    leading: Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: const Text(
+                      'Добавить аккаунт',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Войти в другой аккаунт, не выходя из текущего',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _addAccount,
                   ),
                 ],
               ),
