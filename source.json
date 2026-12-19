@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.14",
-      "versionDate": "2026-12-15T08:10:33Z",
-      "versionDescription": "Обновление Messenger 1.1.14 (build 17): feat: fix birth-date parsing in parseServerDate",
+      "version": "1.1.15",
+      "versionDate": "2026-12-19T12:13:15Z",
+      "versionDescription": "Обновление Messenger 1.1.15 (build 18): feat: группировка ников в группах и кастомизация навигации",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 9513951,
+      "size": 9517894,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
