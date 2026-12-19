@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../../core/app_state.dart';
 import '../../core/push_service.dart';
+import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/update_service.dart';
 import '../../widgets/empty_state.dart';
@@ -23,7 +24,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final GlobalKey<SettingsScreenState> _settingsKey =
       GlobalKey<SettingsScreenState>();
 
-  int _index = 1;
+  /// Логический раздел, а не позиция в панели: порядок кнопок может
+  /// меняться в «Кастомизации», а открытый раздел должен остаться прежним.
+  String _selectedTab = Session.navChats;
 
   @override
   void initState() {
@@ -54,15 +57,66 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     appState.refreshAll();
     context.read<UpdateService>().check();
     context.read<PushService>().syncRegistration();
-    if (_index == 0) _contactsKey.currentState?.refresh();
-    if (_index == 2) _settingsKey.currentState?.refresh();
+    if (_selectedTab == Session.navContacts) {
+      _contactsKey.currentState?.refresh();
+    }
+    if (_selectedTab == Session.navSettings) {
+      _settingsKey.currentState?.refresh();
+    }
   }
 
   void _selectTab(int index) {
-    if (_index == index) return;
-    setState(() => _index = index);
-    if (index == 0) _contactsKey.currentState?.refresh();
-    if (index == 2) _settingsKey.currentState?.refresh();
+    final order = context.read<Session>().navOrder;
+    if (index < 0 || index >= order.length) return;
+    final tab = order[index];
+    if (_selectedTab == tab) return;
+    setState(() => _selectedTab = tab);
+    if (tab == Session.navContacts) _contactsKey.currentState?.refresh();
+    if (tab == Session.navSettings) _settingsKey.currentState?.refresh();
+  }
+
+  Widget _buildTab(String tab) {
+    if (tab == Session.navContacts) {
+      return ContactsScreen(key: _contactsKey);
+    }
+    if (tab == Session.navSettings) {
+      return SettingsScreen(key: _settingsKey);
+    }
+    return const ChatsScreen(key: ValueKey<String>('home-tab-chats'));
+  }
+
+  NavigationDestination _buildDestination(
+    String tab,
+    int unread,
+    String badgeText,
+  ) {
+    if (tab == Session.navContacts) {
+      return const NavigationDestination(
+        icon: Icon(Icons.people_outline_rounded),
+        selectedIcon: Icon(Icons.people_rounded),
+        label: 'Контакты',
+      );
+    }
+    if (tab == Session.navSettings) {
+      return const NavigationDestination(
+        icon: Icon(Icons.settings_outlined),
+        selectedIcon: Icon(Icons.settings_rounded),
+        label: 'Настройки',
+      );
+    }
+    return NavigationDestination(
+      icon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text(badgeText),
+        child: const Icon(Icons.chat_bubble_outline_rounded),
+      ),
+      selectedIcon: Badge(
+        isLabelVisible: unread > 0,
+        label: Text(badgeText),
+        child: const Icon(Icons.chat_bubble_rounded),
+      ),
+      label: 'Чаты',
+    );
   }
 
   Future<void> _installUpdate(UpdateService update) async {
@@ -79,16 +133,18 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final unread = context.watch<AppState>().unreadTotal;
     final badgeText = unread > 99 ? '99+' : '$unread';
     final update = context.watch<UpdateService>();
+    final navOrder = context.watch<Session>().navOrder;
+    final selectedIndex = navOrder.contains(_selectedTab)
+        ? navOrder.indexOf(_selectedTab)
+        : navOrder.indexOf(Session.navChats);
     final showUpdate =
         update.supported && update.available && !update.dismissed;
 
     return Scaffold(
       body: IndexedStack(
-        index: _index,
+        index: selectedIndex,
         children: [
-          ContactsScreen(key: _contactsKey),
-          const ChatsScreen(),
-          SettingsScreen(key: _settingsKey),
+          for (final tab in navOrder) _buildTab(tab),
         ],
       ),
       bottomNavigationBar: Column(
@@ -100,32 +156,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
             onDismiss: update.dismiss,
           ),
           NavigationBar(
-            selectedIndex: _index,
+            selectedIndex: selectedIndex,
             onDestinationSelected: _selectTab,
             destinations: [
-              const NavigationDestination(
-                icon: Icon(Icons.people_outline_rounded),
-                selectedIcon: Icon(Icons.people_rounded),
-                label: 'Контакты',
-              ),
-              NavigationDestination(
-                icon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(badgeText),
-                  child: const Icon(Icons.chat_bubble_outline_rounded),
-                ),
-                selectedIcon: Badge(
-                  isLabelVisible: unread > 0,
-                  label: Text(badgeText),
-                  child: const Icon(Icons.chat_bubble_rounded),
-                ),
-                label: 'Чаты',
-              ),
-              const NavigationDestination(
-                icon: Icon(Icons.settings_outlined),
-                selectedIcon: Icon(Icons.settings_rounded),
-                label: 'Настройки',
-              ),
+              for (final tab in navOrder)
+                _buildDestination(tab, unread, badgeText),
             ],
           ),
         ],

@@ -9,10 +9,22 @@ import 'reactions.dart';
 /// Сессия: адрес сервера, JWT и данные пользователя.
 ///
 /// Всё хранится в SharedPreferences и переживает перезапуск приложения.
-/// Тема, дизайн, масштаб и обои — клиентские настройки, они не сбрасываются
-/// при выходе из аккаунта.
+/// Тема, дизайн, масштаб, обои и порядок кнопок навигации — клиентские
+/// настройки, они не сбрасываются при выходе из аккаунта.
 class Session extends ChangeNotifier {
   static const String defaultBaseUrl = 'http://92.63.97.79:8000';
+
+  /// Логические разделы нижней панели навигации.
+  static const String navContacts = 'contacts';
+  static const String navChats = 'chats';
+  static const String navSettings = 'settings';
+
+  /// Порядок кнопок навигации по умолчанию.
+  static const List<String> defaultNavOrder = <String>[
+    navContacts,
+    navChats,
+    navSettings,
+  ];
 
   static const String _kBaseUrl = 'messenger_base_url';
   static const String _kToken = 'messenger_token';
@@ -28,6 +40,7 @@ class Session extends ChangeNotifier {
   static const String _kCompactChats = 'messenger_compact_chats';
   static const String _kNotificationsEnabled = 'messenger_notifications';
   static const String _kQuickReaction = 'messenger_quick_reaction';
+  static const String _kNavOrder = 'messenger_nav_order';
 
   SharedPreferences? _prefs;
 
@@ -46,6 +59,7 @@ class Session extends ChangeNotifier {
   bool _compactChats = false;
   bool _notificationsEnabled = true;
   String _quickReaction = defaultQuickReaction;
+  List<String> _navOrder = List<String>.of(defaultNavOrder);
 
   String get baseUrl => _baseUrl;
   String? get token => _token;
@@ -62,6 +76,9 @@ class Session extends ChangeNotifier {
   bool get compactChats => _compactChats;
   bool get notificationsEnabled => _notificationsEnabled;
   String get quickReaction => _quickReaction;
+
+  /// Сохранённый порядок кнопок нижней панели навигации.
+  List<String> get navOrder => List<String>.unmodifiable(_navOrder);
 
   Map<String, dynamic> optionsFor(String designId) {
     final saved = _designOptions[designId];
@@ -99,6 +116,33 @@ class Session extends ChangeNotifier {
     _compactChats = prefs.getBool(_kCompactChats) ?? false;
     _notificationsEnabled = prefs.getBool(_kNotificationsEnabled) ?? true;
     _quickReaction = resolveQuickReaction(prefs.getString(_kQuickReaction));
+    _navOrder = _decodeNavOrder(prefs.getString(_kNavOrder));
+  }
+
+  static bool _validNavOrder(List<String> order) {
+    if (order.length != defaultNavOrder.length) return false;
+    final seen = <String>{};
+    for (final id in order) {
+      if (!defaultNavOrder.contains(id) || !seen.add(id)) return false;
+    }
+    return true;
+  }
+
+  static List<String> _decodeNavOrder(String? raw) {
+    if (raw == null || raw.isEmpty) return List<String>.of(defaultNavOrder);
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return List<String>.of(defaultNavOrder);
+      final order = <String>[];
+      for (final item in decoded) {
+        if (item is! String) return List<String>.of(defaultNavOrder);
+        order.add(item);
+      }
+      if (!_validNavOrder(order)) return List<String>.of(defaultNavOrder);
+      return order;
+    } catch (_) {
+      return List<String>.of(defaultNavOrder);
+    }
   }
 
   static Map<String, Map<String, dynamic>> _decodeDesignOptions(String? raw) {
@@ -263,6 +307,19 @@ class Session extends ChangeNotifier {
     await _prefs?.setString(_kQuickReaction, _quickReaction);
     notifyListeners();
   }
+
+  /// Меняет порядок кнопок навигации. Некорректный список игнорируется.
+  Future<void> setNavOrder(List<String> order) async {
+    if (!_validNavOrder(order)) return;
+    final next = List<String>.of(order);
+    if (listEquals(_navOrder, next)) return;
+    _navOrder = next;
+    await _prefs?.setString(_kNavOrder, jsonEncode(_navOrder));
+    notifyListeners();
+  }
+
+  /// Возвращает кнопки навигации в исходный порядок.
+  Future<void> resetNavOrder() => setNavOrder(defaultNavOrder);
 
   Future<void> setBaseUrl(String raw) async {
     _baseUrl = _normalizeBaseUrl(raw);

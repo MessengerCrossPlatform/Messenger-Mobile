@@ -12,6 +12,7 @@ import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import 'chat_settings_screen.dart';
+import 'customization_screen.dart';
 import 'delete_account_screen.dart';
 import 'design_settings_screen.dart';
 import 'edit_profile_screen.dart';
@@ -108,6 +109,12 @@ class SettingsScreenState extends State<SettingsScreen> {
       MaterialPageRoute(builder: (_) => const DesignSettingsScreen()),
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _openCustomization() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const CustomizationScreen()),
+    );
   }
 
   Future<void> _logout() async {
@@ -359,6 +366,26 @@ class SettingsScreenState extends State<SettingsScreen> {
                         builder: (_) => const ChatSettingsScreen(),
                       ),
                     ),
+                  ),
+                  const ThinDivider(),
+                  ListTile(
+                    leading: Icon(
+                      Icons.tune_rounded,
+                      color: scheme.primary,
+                    ),
+                    title: const Text(
+                      'Кастомизация',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    subtitle: Text(
+                      'Порядок кнопок навигации',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: _openCustomization,
                   ),
                   const ThinDivider(),
                   ListTile(

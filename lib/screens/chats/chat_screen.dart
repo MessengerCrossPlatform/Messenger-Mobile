@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/image_picker_helper.dart';
+import '../../core/message_grouping.dart';
 import '../../core/reactions.dart';
 import '../../core/realtime.dart';
 import '../../core/session.dart';
@@ -2127,7 +2128,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         final showDate =
             older == null || !isSameDay(message.createdAt, older.createdAt);
         final mine = message.senderId == _session.userId;
-        final showSender = _isChannel || (_isGroup && !mine);
+        // В группе ник показываем только у первого сообщения серии
+        // подряд идущих сообщений одного отправителя.
+        final showSender = showSenderForMessage(
+          isChannel: _isChannel,
+          isGroup: _isGroup,
+          isMine: mine,
+          senderId: message.senderId,
+          previousSenderId: older?.senderId,
+        );
         final canReact = _canReactMessage(message);
 
         return KeyedSubtree(
