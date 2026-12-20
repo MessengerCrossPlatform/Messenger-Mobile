@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
+import 'photo_viewer_screen.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 
@@ -99,6 +100,7 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
     final name = user?.nickname ?? widget.fallbackName;
     final username = user?.usernameWithoutAt ?? widget.fallbackUsername;
     final avatar = user?.avatarUrl ?? widget.fallbackAvatar;
+    final avatarUrl = api.mediaUrl(avatar);
     final online = appState.isOnline(widget.userId);
     final subtle = AppTheme.subtleText(context);
     final isMe = session.userId == widget.userId;
@@ -126,14 +128,26 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
                     children: [
                       const SizedBox(height: 12),
                       Center(
-                        child: AppAvatar(
-                          name: name,
-                          imageUrl: api.mediaUrl(avatar),
-                          size: 116,
-                          online: online,
-                          showOnline: !isMe,
-                          borderColor: Theme.of(context).scaffoldBackgroundColor,
-                          onlineDotSize: 20,
+                        child: GestureDetector(
+                          onTap: avatarUrl == null
+                              ? null
+                              : () => Navigator.of(context).push(
+                                    MaterialPageRoute(
+                                      builder: (_) => PhotoViewerScreen(
+                                        imageUrl: avatarUrl,
+                                      ),
+                                      fullscreenDialog: true,
+                                    ),
+                                  ),
+                          child: AppAvatar(
+                            name: name,
+                            imageUrl: avatarUrl,
+                            size: 116,
+                            online: online,
+                            showOnline: !isMe,
+                            borderColor: Theme.of(context).scaffoldBackgroundColor,
+                            onlineDotSize: 20,
+                          ),
                         ),
                       ),
                       const SizedBox(height: 16),

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
-import '../../core/image_picker_helper.dart';
 import '../../core/push_service.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
@@ -18,6 +17,7 @@ import 'customization_screen.dart';
 import 'delete_account_screen.dart';
 import 'design_settings_screen.dart';
 import 'edit_profile_screen.dart';
+import '../profile/photo_viewer_screen.dart';
 import 'scale_settings_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -30,7 +30,6 @@ class SettingsScreen extends StatefulWidget {
 class SettingsScreenState extends State<SettingsScreen> {
   User? _me;
   bool _loading = true;
-  bool _uploadingAvatar = false;
   String? _error;
 
   Session get _session => context.read<Session>();
@@ -70,39 +69,13 @@ class SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _uploadAvatar() async {
-    if (_uploadingAvatar) return;
-    try {
-      final file = await pickImageForUpload();
-      if (file == null || !mounted) return;
-
-      setState(() => _uploadingAvatar = true);
-      final me = await _api.uploadAvatar(file);
-      await _session.setAvatar(me.avatarUrl);
-      if (!mounted) return;
-      setState(() {
-        _me = me;
-        _uploadingAvatar = false;
-      });
-      showAppSnack(context, 'Аватар обновлён');
-    } on ImagePickException catch (error) {
-      if (!mounted) return;
-      setState(() => _uploadingAvatar = false);
-      showAppSnack(context, error.message, error: true);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      setState(() => _uploadingAvatar = false);
-      showAppSnack(context, error.message, error: true);
-    }
-  }
-
   Future<void> _openEditProfile() async {
     final me = _me;
     if (me == null) return;
-    final updated = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
       MaterialPageRoute(builder: (_) => EditProfileScreen(user: me)),
     );
-    if (!mounted || updated != true) return;
+    if (!mounted) return;
     await refresh();
   }
 
@@ -304,6 +277,7 @@ class SettingsScreenState extends State<SettingsScreen> {
     final name = me?.nickname ?? session.nickname;
     final username = me?.usernameWithoutAt ?? session.username;
     final avatar = me?.avatarUrl ?? session.avatarUrl;
+    final avatarUrl = api.mediaUrl(avatar);
 
     return Scaffold(
       appBar: AppBar(
@@ -358,44 +332,20 @@ class SettingsScreenState extends State<SettingsScreen> {
               child: Column(
                 children: [
                   GestureDetector(
-                    onTap: _uploadingAvatar ? null : _uploadAvatar,
-                    child: Stack(
-                      children: [
-                        AppAvatar(
-                          name: name.isEmpty ? '?' : name,
-                          imageUrl: _api.mediaUrl(avatar),
-                          size: 92,
-                        ),
-                        Positioned(
-                          right: 0,
-                          bottom: 0,
-                          child: Container(
-                            width: 31,
-                            height: 31,
-                            decoration: BoxDecoration(
-                              color: scheme.primary,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: AppTheme.surfaceCard(context),
-                                width: 2.5,
+                    onTap: avatarUrl == null
+                        ? null
+                        : () => Navigator.of(context).push(
+                              MaterialPageRoute(
+                                builder: (_) => PhotoViewerScreen(
+                                  imageUrl: avatarUrl,
+                                ),
+                                fullscreenDialog: true,
                               ),
                             ),
-                            child: _uploadingAvatar
-                                ? Padding(
-                                    padding: const EdgeInsets.all(7),
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      color: scheme.onPrimary,
-                                    ),
-                                  )
-                                : Icon(
-                                    Icons.photo_camera_rounded,
-                                    size: 15,
-                                    color: scheme.onPrimary,
-                                  ),
-                          ),
-                        ),
-                      ],
+                    child: AppAvatar(
+                      name: name.isEmpty ? '?' : name,
+                      imageUrl: avatarUrl,
+                      size: 92,
                     ),
                   ),
                   const SizedBox(height: 12),

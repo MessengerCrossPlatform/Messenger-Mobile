@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../core/api_client.dart';
+import '../../core/image_picker_helper.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
@@ -25,6 +26,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   DateTime? _birthDate;
   bool _saving = false;
+  bool _uploadingAvatar = false;
+  late String? _avatarUrl;
   String? _error;
 
   @override
@@ -34,6 +37,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nickname = TextEditingController(text: widget.user.nickname);
     _bio = TextEditingController(text: widget.user.bio ?? '');
     _birthDate = widget.user.birthDate;
+    _avatarUrl = widget.user.avatarUrl;
   }
 
   @override
@@ -63,6 +67,32 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     );
     if (picked == null || !mounted) return;
     setState(() => _birthDate = picked);
+  }
+
+  Future<void> _uploadAvatar() async {
+    if (_uploadingAvatar || _saving) return;
+    try {
+      final file = await pickImageForUpload();
+      if (file == null || !mounted) return;
+
+      setState(() => _uploadingAvatar = true);
+      final updated = await context.read<ApiClient>().uploadAvatar(file);
+      await context.read<Session>().setAvatar(updated.avatarUrl);
+      if (!mounted) return;
+      setState(() {
+        _avatarUrl = updated.avatarUrl;
+        _uploadingAvatar = false;
+      });
+      showAppSnack(context, 'Аватар обновлён');
+    } on ImagePickException catch (error) {
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
+      showAppSnack(context, error.message, error: true);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _uploadingAvatar = false);
+      showAppSnack(context, error.message, error: true);
+    }
   }
 
   Future<void> _save() async {
@@ -127,18 +157,48 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
             Center(
-              child: AppAvatar(
-                name: _nickname.text.trim().isEmpty
-                    ? widget.user.nickname
-                    : _nickname.text.trim(),
-                imageUrl: api.mediaUrl(widget.user.avatarUrl),
-                size: 92,
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AppAvatar(
+                    name: _nickname.text.trim().isEmpty
+                        ? widget.user.nickname
+                        : _nickname.text.trim(),
+                    imageUrl: api.mediaUrl(_avatarUrl),
+                    size: 92,
+                  ),
+                  Positioned(
+                    right: -3,
+                    bottom: -3,
+                    child: Material(
+                      color: scheme.primary,
+                      shape: const CircleBorder(),
+                      child: IconButton(
+                        tooltip: 'Изменить фотографию',
+                        onPressed: _saving || _uploadingAvatar
+                            ? null
+                            : _uploadAvatar,
+                        color: scheme.onPrimary,
+                        icon: _uploadingAvatar
+                            ? const SizedBox(
+                                width: 18,
+                                height: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.photo_camera_rounded, size: 19),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 8),
             Center(
               child: Text(
-                'Аватар меняется в настройках профиля',
+                'Нажмите на значок камеры, чтобы изменить фото',
                 style: TextStyle(fontSize: 11.5, color: subtle),
               ),
             ),
