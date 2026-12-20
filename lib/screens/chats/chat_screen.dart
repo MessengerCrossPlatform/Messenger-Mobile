@@ -1474,8 +1474,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _addPeerContact() async {
-    final username = _chat?.peerUsername;
-    if (username == null || username.isEmpty) return;
+    final rawUsername = _chat?.peerUsername?.trim();
+    if (rawUsername == null || rawUsername.isEmpty) return;
+    final username = rawUsername.startsWith('@')
+        ? rawUsername.substring(1)
+        : rawUsername;
+    if (username.isEmpty) return;
     try {
       await _api.addContact(username);
       if (!mounted) return;
