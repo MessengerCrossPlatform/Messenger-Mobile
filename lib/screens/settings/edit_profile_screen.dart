@@ -8,6 +8,7 @@ import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
+import '../../widgets/empty_state.dart';
 
 class EditProfileScreen extends StatefulWidget {
   final User user;
