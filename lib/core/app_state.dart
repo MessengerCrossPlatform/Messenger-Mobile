@@ -292,6 +292,7 @@ class AppState extends ChangeNotifier {
     if (accountId == null) return;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (accountId != _activeAccountId) return;
       final raw = prefs.getString(_draftStorageKey(accountId));
       if (raw != null && raw.isNotEmpty) {
         final decoded = jsonDecode(raw);
@@ -306,6 +307,7 @@ class AppState extends ChangeNotifier {
         }
       }
     } catch (_) {
+      if (accountId != _activeAccountId) return;
       _drafts = <int, String>{};
     }
     if (accountId == _activeAccountId) notifyListeners();
