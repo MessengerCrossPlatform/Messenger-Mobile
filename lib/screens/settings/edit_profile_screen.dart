@@ -59,7 +59,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final initial = _birthDate ?? DateTime(now.year - 18, now.month, now.day);
     final picked = await showDatePicker(
       context: context,
-      initialDate: initial.isAfter(now) ? now : initial,
+      initialDate: initial,
       firstDate: DateTime(1),
       lastDate: DateTime(9999, 12, 31),
       helpText: 'Дата рождения',
