@@ -10,6 +10,7 @@ import 'app_avatar.dart';
 
 class ChatTile extends StatelessWidget {
   final Chat chat;
+  final String? draft;
   final bool online;
   final VoidCallback onTap;
   final VoidCallback? onLongPress;
@@ -17,6 +18,7 @@ class ChatTile extends StatelessWidget {
   const ChatTile({
     super.key,
     required this.chat,
+    this.draft,
     required this.online,
     required this.onTap,
     this.onLongPress,
@@ -29,7 +31,8 @@ class ChatTile extends StatelessWidget {
     final compact = context.watch<Session>().compactChats;
     final api = context.read<ApiClient>();
     final hasUnread = chat.unreadCount > 0;
-    final preview = chat.lastMessage ?? 'Нет сообщений';
+    final hasDraft = draft?.trim().isNotEmpty == true;
+    final preview = hasDraft ? draft!.trim() : (chat.lastMessage ?? 'Нет сообщений');
     final time = formatChatTime(chat.lastMessageAt);
 
     return Material(
@@ -128,22 +131,43 @@ class ChatTile extends StatelessWidget {
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            preview,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              color: hasUnread
-                                  ? (AppTheme.isDark(context)
-                                        ? const Color(0xFFC9CEDA)
-                                        : const Color(0xFF444A58))
-                                  : subtle,
-                              fontWeight: hasUnread
-                                  ? FontWeight.w500
-                                  : FontWeight.w400,
-                            ),
-                          ),
+                          child: hasDraft
+                              ? Text.rich(
+                                  TextSpan(
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: subtle,
+                                    ),
+                                    children: [
+                                      TextSpan(
+                                        text: 'Черновик: ',
+                                        style: TextStyle(
+                                          color: scheme.primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      TextSpan(text: preview),
+                                    ],
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                )
+                              : Text(
+                                  preview,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13.5,
+                                    color: hasUnread
+                                        ? (AppTheme.isDark(context)
+                                              ? const Color(0xFFC9CEDA)
+                                              : const Color(0xFF444A58))
+                                        : subtle,
+                                    fontWeight: hasUnread
+                                        ? FontWeight.w500
+                                        : FontWeight.w400,
+                                  ),
+                                ),
                         ),
                         if (hasUnread) ...[
                           const SizedBox(width: 8),

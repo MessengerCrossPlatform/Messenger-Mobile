@@ -141,6 +141,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _scroll.addListener(_onScroll);
     _eventsSub = context.read<RealtimeClient>().events.listen(_onRealtimeEvent);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _restoreDraft();
       _loadChatInfo();
       _loadMessages();
     });
@@ -611,7 +612,26 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _attachments.isNotEmpty ||
       (_editing?.hasImage ?? false);
 
+  Future<void> _restoreDraft() async {
+    final draft = await _app.loadDraft(widget.chatId);
+    if (!mounted ||
+        draft == null ||
+        draft.isEmpty ||
+        _editing != null ||
+        _input.text.isNotEmpty) {
+      return;
+    }
+    _input.value = TextEditingValue(
+      text: draft,
+      selection: TextSelection.collapsed(offset: draft.length),
+    );
+    setState(() => _sendEnabled = _hasDraft);
+  }
+
   void _onInputChanged(String value) {
+    if (_editing == null) {
+      unawaited(_app.setDraft(widget.chatId, value));
+    }
     final enabled = _hasDraft;
     if (enabled != _sendEnabled) {
       setState(() => _sendEnabled = enabled);
@@ -658,6 +678,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _input.clear();
           _sendEnabled = false;
         });
+        _restoreDraft();
       } else if (attachments.isNotEmpty) {
         // Несколько фото уходят одним сообщением, подпись — из поля ввода
         final message = await _api.uploadImages(
@@ -675,6 +696,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _input.clear();
           _sendEnabled = false;
         });
+        unawaited(_app.clearDraft(widget.chatId));
         _scrollToBottom();
       } else {
         final message = await _api.sendMessage(
@@ -690,6 +712,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           _input.clear();
           _sendEnabled = false;
         });
+        unawaited(_app.clearDraft(widget.chatId));
         _scrollToBottom();
       }
     } on ApiException catch (error) {
@@ -1381,6 +1404,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _input.clear();
       _sendEnabled = false;
     });
+    _restoreDraft();
   }
 
   void _exitSelection() {

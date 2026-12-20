@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/chat.dart';
 import '../models/presence.dart';
@@ -30,6 +32,9 @@ class AppState extends ChangeNotifier {
   int _chatsGeneration = 0;
   bool _running = false;
   String? _activeAccountId;
+  Map<int, String> _drafts = <int, String>{};
+  Future<void> _draftsLoadFuture = Future<void>.value();
+  Future<void> _draftSaveQueue = Future<void>.value();
 
   AppState({
     required this.session,
@@ -77,6 +82,7 @@ class AppState extends ChangeNotifier {
     if (_running) return;
     _running = true;
     _activeAccountId = session.activeAccountId;
+    _draftsLoadFuture = _loadDrafts(_activeAccountId);
     _eventsSub = realtime.events.listen(_onRealtimeEvent);
     // Подключение не блокирует загрузку списка: если сервер недоступен,
     // чаты всё равно попробуют загрузиться и покажут понятную ошибку.
@@ -88,6 +94,8 @@ class AppState extends ChangeNotifier {
   void _stop() {
     _running = false;
     _activeAccountId = null;
+    _drafts = <int, String>{};
+    _draftsLoadFuture = Future<void>.value();
     _eventsSub?.cancel();
     _eventsSub = null;
     _refreshTimer?.cancel();
@@ -228,6 +236,84 @@ class AppState extends ChangeNotifier {
     if (isOnline(userId)) return 'в сети';
     final lastSeen = _lastSeen[userId];
     return lastSeen == null ? 'не в сети' : formatLastSeen(lastSeen);
+  }
+
+
+  String? draftFor(int chatId) => _drafts[chatId];
+
+  Future<String?> loadDraft(int chatId) async {
+    final accountId = session.activeAccountId;
+    await _draftsLoadFuture;
+    if (accountId == null ||
+        accountId != _activeAccountId ||
+        accountId != session.activeAccountId) {
+      return null;
+    }
+    return _drafts[chatId];
+  }
+
+  Future<void> setDraft(int chatId, String text) async {
+    final accountId = session.activeAccountId;
+    if (accountId == null) return;
+    await _draftsLoadFuture;
+    if (accountId != _activeAccountId ||
+        accountId != session.activeAccountId) {
+      return;
+    }
+
+    final value = text.trim().isEmpty ? null : text;
+    if (value == null) {
+      _drafts.remove(chatId);
+    } else {
+      _drafts[chatId] = value;
+    }
+    notifyListeners();
+
+    final snapshot = <String, String>{
+      for (final entry in _drafts.entries) entry.key.toString(): entry.value,
+    };
+    final raw = jsonEncode(snapshot);
+    final key = _draftStorageKey(accountId);
+    _draftSaveQueue = _draftSaveQueue.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      if (snapshot.isEmpty) {
+        await prefs.remove(key);
+      } else {
+        await prefs.setString(key, raw);
+      }
+    }).catchError((Object _) {});
+    await _draftSaveQueue;
+  }
+
+  Future<void> clearDraft(int chatId) => setDraft(chatId, '');
+
+  Future<void> _loadDrafts(String? accountId) async {
+    _drafts = <int, String>{};
+    if (accountId == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_draftStorageKey(accountId));
+      if (raw != null && raw.isNotEmpty) {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          for (final entry in decoded.entries) {
+            final chatId = int.tryParse(entry.key.toString());
+            final text = entry.value;
+            if (chatId != null && text is String && text.trim().isNotEmpty) {
+              _drafts[chatId] = text;
+            }
+          }
+        }
+      }
+    } catch (_) {
+      _drafts = <int, String>{};
+    }
+    if (accountId == _activeAccountId) notifyListeners();
+  }
+
+  String _draftStorageKey(String accountId) {
+    final encoded = base64Url.encode(utf8.encode(accountId)).replaceAll('=', '');
+    return 'messenger_drafts_$encoded';
   }
 
   void updateChatLocal(Chat updated) {

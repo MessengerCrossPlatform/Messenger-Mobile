@@ -341,6 +341,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
         final chat = chats[index];
         return ChatTile(
           chat: chat,
+          draft: appState.draftFor(chat.id),
           online: appState.isOnline(chat.peerId),
           onTap: () => _openChat(chat),
           onLongPress: chat.isFavorites ? null : () => _showChatActions(chat),
