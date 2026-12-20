@@ -74,7 +74,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Message? _replyingTo;
   Message? _editing;
-  // Фото, выбранные для следующего сообщения (до 5)
+  // Фото, выбранные для следующего сообщения (до 10)
   final List<LocalImage> _attachments = <LocalImage>[];
   bool _sending = false;
   bool _uploading = false;

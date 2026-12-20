@@ -54,7 +54,7 @@ Future<UploadData?> pickImageForUpload({
 /// несколько снимков, а лишние сверх лимита отсекает вызывающий экран.
 Future<List<LocalImage>> pickImagesForUpload({
   int maxBytes = 5 * 1024 * 1024,
-  int limit = 5,
+  int limit = 10,
   double maxWidth = 2400,
   int quality = 88,
 }) async {

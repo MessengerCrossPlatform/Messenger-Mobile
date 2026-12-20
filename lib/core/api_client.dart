@@ -609,7 +609,7 @@ class ApiClient {
     );
   }
 
-  /// Загружает до 5 фото одним запросом: сервер создаёт одно сообщение.
+  /// Загружает до 10 фото одним запросом: сервер создаёт одно сообщение.
   Future<Message> uploadImages(
     int chatId,
     List<UploadData> files, {
@@ -618,6 +618,9 @@ class ApiClient {
   }) async {
     if (files.isEmpty) {
       throw const ApiException('Выберите хотя бы одну фотографию');
+    }
+    if (files.length > 10) {
+      throw const ApiException('Можно прикрепить не больше 10 фотографий');
     }
     final fields = <String, String>{'chat_id': '$chatId'};
     if (caption != null && caption.trim().isNotEmpty) {

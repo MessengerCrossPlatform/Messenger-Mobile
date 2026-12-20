@@ -4,7 +4,7 @@ import '../core/image_picker_helper.dart';
 import '../core/theme.dart';
 
 /// Максимум фотографий в одном сообщении. Совпадает с проверкой сервера.
-const int maxComposerImages = 5;
+const int maxComposerImages = 10;
 
 /// Предпросмотр выбранных фотографий над полем ввода.
 ///
