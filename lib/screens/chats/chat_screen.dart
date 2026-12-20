@@ -641,6 +641,32 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _openEmojiPicker() async {
+    if (_sending || _uploading || _recording || _recordStarting) return;
+    _inputFocus.unfocus();
+    final emoji = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceCard(context),
+      builder: (_) => const _EmojiPickerSheet(),
+    );
+    if (emoji == null || !mounted) return;
+
+    final value = _input.value;
+    final selection = value.selection;
+    final start = selection.isValid ? selection.start : value.text.length;
+    final end = selection.isValid ? selection.end : value.text.length;
+    final text = value.text.replaceRange(start, end, emoji);
+    _input.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+      composing: TextRange.empty,
+    );
+    _onInputChanged(text);
+    _inputFocus.requestFocus();
+  }
+
   void _setAttachments(List<LocalImage> images) {
     setState(() {
       _attachments
@@ -2328,7 +2354,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 6),
+                  IconButton(
+                    tooltip: 'Эмодзи',
+                    onPressed: _sending || _uploading || _recording || _recordStarting
+                        ? null
+                        : _openEmojiPicker,
+                    icon: Icon(Icons.emoji_emotions_outlined, color: subtle),
+                  ),
+                  const SizedBox(width: 2),
                   if (_sending || _uploading || _sendingVoice || _sendingVideoNote)
                     const Padding(
                       padding: EdgeInsets.all(12),
@@ -2589,3 +2622,163 @@ class _DateSeparator extends StatelessWidget {
     );
   }
 }
+
+class _EmojiPickerSheet extends StatefulWidget {
+  const _EmojiPickerSheet();
+
+  @override
+  State<_EmojiPickerSheet> createState() => _EmojiPickerSheetState();
+}
+
+class _EmojiPickerSheetState extends State<_EmojiPickerSheet> {
+  static const _categories = <({IconData icon, String label, List<String> emojis})>[
+    (
+      icon: Icons.access_time_rounded,
+      label: 'Популярные',
+      emojis: ['😀', '😂', '🥹', '😍', '🥰', '😘', '😊', '😉', '😭', '😎', '🤔', '🙃'],
+    ),
+    (
+      icon: Icons.emoji_emotions_outlined,
+      label: 'Смайлики',
+      emojis: [
+        '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🤣', '🥲', '🥹', '😊', '😇',
+        '🙂', '🙃', '😉', '😍', '🥰', '😘', '😗', '😙', '😚', '😋', '😛', '😜',
+        '🤪', '😝', '🤑', '🤗', '🤭', '🫢', '🫣', '🤫', '🤔', '🫡', '🤐', '🤨',
+        '😐', '😑', '😶', '🫥', '😏', '😒', '🙄', '😬', '😮‍💨', '🤥', '😌', '😔',
+        '😪', '🤤', '😴', '😷', '🤒', '🤕', '🤢', '🤮', '🥵', '🥶', '🥴', '😵',
+        '🤯', '🥳', '🥸', '😎', '🤓', '🧐', '😕', '🫤', '😟', '🙁', '☹️', '😮',
+        '😯', '😲', '😳', '🥺', '😦', '😧', '😨', '😰', '😥', '😢', '😭', '😱',
+        '😖', '😣', '😞', '😓', '😩', '😫', '🥱', '😤', '😡', '😠', '🤬', '😈',
+        '👿', '💀', '☠️', '💩', '🤡', '👻', '👽', '🤖', '🎃',
+      ],
+    ),
+    (
+      icon: Icons.front_hand_outlined,
+      label: 'Жесты',
+      emojis: [
+        '👋', '🤚', '🖐️', '✋', '🖖', '👌', '🤌', '🤏', '✌️', '🤞', '🫰', '🤟',
+        '🤘', '🤙', '👈', '👉', '👆', '🖕', '👇', '☝️', '👍', '👎', '✊', '👊',
+        '🤛', '🤜', '👏', '🙌', '👐', '🤲', '🤝', '🙏', '✍️', '💅', '🤳', '💪',
+      ],
+    ),
+    (
+      icon: Icons.favorite_border_rounded,
+      label: 'Символы',
+      emojis: [
+        '❤️', '🧡', '💛', '💚', '💙', '💜', '🖤', '🤍', '🤎', '💔', '❤️‍🔥',
+        '💕', '💞', '💓', '💗', '💖', '💘', '💝', '💟', '❣️', '💌', '💋',
+        '✨', '⭐', '🌟', '💫', '🔥', '💥', '💯', '💢', '💦', '💤', '🎉', '🎊',
+      ],
+    ),
+    (
+      icon: Icons.pets_outlined,
+      label: 'Животные',
+      emojis: [
+        '🐶', '🐱', '🐭', '🐹', '🐰', '🦊', '🐻', '🐼', '🐨', '🐯', '🦁', '🐮',
+        '🐷', '🐸', '🐵', '🐔', '🐧', '🐦', '🦄', '🐝', '🦋', '🐢', '🐬', '🐳',
+        '🦖', '🐙', '🦀', '🐞',
+      ],
+    ),
+    (
+      icon: Icons.fastfood_outlined,
+      label: 'Еда',
+      emojis: [
+        '🍏', '🍎', '🍐', '🍊', '🍋', '🍌', '🍉', '🍇', '🍓', '🫐', '🍒', '🍑',
+        '🥭', '🍍', '🥥', '🥝', '🍅', '🥑', '🍆', '🥕', '🌽', '🌶️', '🍕', '🍔',
+        '🍟', '🌭', '🍿', '🍩', '🍪', '🎂', '🍫', '☕', '🧋',
+      ],
+    ),
+    (
+      icon: Icons.sports_soccer_outlined,
+      label: 'Активности',
+      emojis: [
+        '⚽', '🏀', '🏈', '⚾', '🎾', '🏐', '🏓', '🏸', '🥊', '🥋', '🎯', '🎮',
+        '🎲', '🎸', '🎧', '🎤', '🎬', '🏆', '🥇', '🚗', '✈️', '🚀', '🌈', '☀️',
+        '🌙', '🌸', '🌍', '🎄',
+      ],
+    ),
+  ];
+
+  int _selectedCategory = 1;
+
+  @override
+  Widget build(BuildContext context) {
+    final category = _categories[_selectedCategory];
+    final colors = Theme.of(context).colorScheme;
+    return SizedBox(
+      height: 340,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Эмодзи',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Закрыть',
+                  visualDensity: VisualDensity.compact,
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.close_rounded),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(
+            height: 42,
+            child: ListView.separated(
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              scrollDirection: Axis.horizontal,
+              itemCount: _categories.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 4),
+              itemBuilder: (context, index) {
+                final item = _categories[index];
+                final selected = index == _selectedCategory;
+                return IconButton(
+                  tooltip: item.label,
+                  onPressed: () => setState(() => _selectedCategory = index),
+                  style: IconButton.styleFrom(
+                    backgroundColor: selected
+                        ? colors.primary.withValues(alpha: 0.14)
+                        : Colors.transparent,
+                    foregroundColor: selected
+                        ? colors.primary
+                        : colors.onSurfaceVariant,
+                  ),
+                  icon: Icon(item.icon),
+                );
+              },
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 8,
+                mainAxisSpacing: 4,
+                crossAxisSpacing: 2,
+              ),
+              itemCount: category.emojis.length,
+              itemBuilder: (context, index) {
+                final emoji = category.emojis[index];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => Navigator.pop(context, emoji),
+                  child: Center(
+                    child: Text(emoji, style: const TextStyle(fontSize: 25)),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
