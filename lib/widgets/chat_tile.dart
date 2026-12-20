@@ -37,12 +37,16 @@ class ChatTile extends StatelessWidget {
       color: chat.isPinned
           ? scheme.primary.withValues(alpha: 0.07)
           : Colors.transparent,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: chat.isPinned
+          ? BorderRadius.zero
+          : BorderRadius.circular(18),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: chat.isPinned
+          ? BorderRadius.zero
+          : BorderRadius.circular(18),
         child: Padding(
           padding: EdgeInsets.symmetric(
             horizontal: 12,
