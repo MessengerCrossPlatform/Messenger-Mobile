@@ -34,6 +34,7 @@ class Message {
   /// Сколько активных получателей прочли своё сообщение (в группе — хотя бы один).
   final int readByCount;
   final int viewsCount;
+  final int commentsCount;
 
   /// Сводка реакций; у удалённых сообщений всегда пусто.
   final List<MessageReaction> reactions;
@@ -61,6 +62,7 @@ class Message {
     this.isPinned = false,
     this.readByCount = 0,
     this.viewsCount = 0,
+    this.commentsCount = 0,
     this.reactions = const <MessageReaction>[],
   });
 
@@ -89,6 +91,7 @@ class Message {
       isPinned: !deleted && jsonBool(json['is_pinned']),
       readByCount: deleted ? 0 : (jsonInt(json['read_by_count']) ?? 0),
       viewsCount: jsonInt(json['views_count']) ?? 0,
+      commentsCount: jsonInt(json['comments_count']) ?? 0,
       reactions: deleted
           ? const <MessageReaction>[]
           : MessageReaction.parse(json['reactions']),
@@ -145,6 +148,7 @@ class Message {
     bool? isPinned,
     int? readByCount,
     int? viewsCount,
+    int? commentsCount,
     List<MessageReaction>? reactions,
     String? replyToText,
   }) {
@@ -171,6 +175,7 @@ class Message {
       isPinned: isPinned ?? this.isPinned,
       readByCount: readByCount ?? this.readByCount,
       viewsCount: viewsCount ?? this.viewsCount,
+      commentsCount: commentsCount ?? this.commentsCount,
       reactions: reactions ?? this.reactions,
     );
   }

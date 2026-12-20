@@ -32,6 +32,7 @@ import '../../widgets/swipe_to_reply.dart';
 import '../viewer/image_viewer_screen.dart';
 import '../viewer/photo_editor_screen.dart';
 import 'channel_info_screen.dart';
+import 'channel_comments_screen.dart';
 import 'forward_screen.dart';
 import 'group_info_screen.dart';
 import 'video_note_recorder_screen.dart';
@@ -2126,6 +2127,27 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     );
   }
 
+  Future<void> _openComments(Message message) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ChannelCommentsScreen(
+          post: message,
+          channelTitle: _chat?.title ?? 'Канал',
+          onCommentCountChanged: (count) {
+            if (!mounted) return;
+            final index = _messages.indexWhere((item) => item.id == message.id);
+            if (index < 0 || _messages[index].commentsCount == count) return;
+            setState(() {
+              _messages[index] = _messages[index].copyWith(
+                commentsCount: count,
+              );
+            });
+          },
+        ),
+      ),
+    );
+  }
+
   Widget _buildMessageList() {
     if (_loading) {
       return const Center(child: CircularProgressIndicator());
@@ -2242,6 +2264,30 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       : (index) => _openImage(message, index),
                 ),
               ),
+              if (_isChannel && !message.isDeleted && !_selectionMode)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 8, top: 1, bottom: 3),
+                    child: TextButton.icon(
+                      onPressed: () => _openComments(message),
+                      icon: const Icon(Icons.mode_comment_outlined, size: 16),
+                      label: Text(
+                        message.commentsCount > 0
+                            ? 'Комментарии · ${message.commentsCount}'
+                            : 'Комментарии',
+                      ),
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 2,
+                        ),
+                        minimumSize: const Size(0, 30),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         );

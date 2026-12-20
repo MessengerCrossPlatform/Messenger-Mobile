@@ -9,6 +9,7 @@ import '../models/chat.dart';
 import '../models/chat_member.dart';
 import '../models/chat_search.dart';
 import '../models/message.dart';
+import '../models/message_comment.dart';
 import '../models/message_reader.dart';
 import '../models/message_reaction.dart';
 import '../models/message_removal.dart';
@@ -575,6 +576,23 @@ class ApiClient {
     if (beforeId != null) suffix += '&before_id=$beforeId';
     final data = await _requestJson('GET', '/api/messages/$chatId$suffix');
     return _list(data).map(Message.fromJson).toList();
+  }
+
+  Future<MessageComments> getMessageComments(int messageId) async {
+    final data = await _requestJson(
+      'GET',
+      '/api/messages/$messageId/comments',
+    );
+    return MessageComments.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<MessageComment> sendMessageComment(int messageId, String text) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/messages/$messageId/comments',
+      body: {'text': text},
+    );
+    return MessageComment.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
   Future<Message> sendMessage(int chatId, String text, {int? replyToId}) async {
