@@ -12,6 +12,7 @@ import '../../core/utils.dart';
 import '../../models/chat.dart';
 import '../../models/chat_member.dart';
 import '../../models/user.dart';
+import '../profile/peer_profile_screen.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/person_tile.dart';
@@ -504,6 +505,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen> {
               ? member.username
               : '@${member.username}'),
       imageUrl: _api.mediaUrl(member.avatarUrl),
+      onTap: member.id <= 0
+          ? null
+          : () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PeerProfileScreen(
+                    userId: member.id,
+                    fallbackName: member.nickname,
+                    fallbackUsername: member.username,
+                    fallbackAvatar: member.avatarUrl,
+                  ),
+                ),
+              );
+            },
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
