@@ -78,6 +78,7 @@ class ApiClient {
 
   /// Вызывается, когда сервер ответил 401 на запрос с токеном.
   void Function()? onUnauthorized;
+  void Function(String reason)? onBanned;
 
   ApiClient(this.session);
 
@@ -229,7 +230,13 @@ class ApiClient {
     var message = 'Ошибка сервера ($status)';
     if (data is Map) {
       final detail = data['detail'];
-      if (detail is String && detail.isNotEmpty) {
+      if (status == 403 && detail is Map && detail['code'] == 'ACCOUNT_BANNED') {
+        final reason = detail['reason']?.toString() ?? 'Причина не указана';
+        onBanned?.call(reason);
+        message = 'Аккаунт заблокирован: $reason';
+      } else if (status == 403 && detail is Map && detail['code'] == 'USER_BLOCKED') {
+        message = detail['message']?.toString() ?? 'Пользователь запретил вам писать ему';
+      } else if (detail is String && detail.isNotEmpty) {
         message = detail;
       } else if (detail is List && detail.isNotEmpty) {
         message = 'Проверьте введённые данные';
@@ -300,7 +307,9 @@ class ApiClient {
 
   Future<User> getMe() async {
     final data = await _requestJson('GET', '/api/me');
-    return User.fromJson(Map<String, dynamic>.from(data as Map));
+    final map = Map<String, dynamic>.from(data as Map);
+    session.setBanStatus(map['is_banned'] == true, map['ban_reason']?.toString());
+    return User.fromJson(map);
   }
 
   Future<User> updateMe(Map<String, dynamic> changes) async {
@@ -383,6 +392,19 @@ class ApiClient {
       body: {'username': username},
     );
     return User.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<List<Map<String, dynamic>>> getBlocks() async {
+    final data = await _requestJson('GET', '/api/blocks');
+    return _list(data).map((item) => Map<String, dynamic>.from(item as Map)).toList();
+  }
+
+  Future<void> blockUser(int userId) async {
+    await _requestJson('POST', '/api/blocks/$userId');
+  }
+
+  Future<void> unblockUser(int userId) async {
+    await _requestJson('DELETE', '/api/blocks/$userId');
   }
 
   // ==========================================

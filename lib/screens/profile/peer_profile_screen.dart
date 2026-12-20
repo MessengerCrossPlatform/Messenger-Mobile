@@ -40,6 +40,8 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
   User? _user;
   bool _loading = true;
   bool _addingContact = false;
+  bool _isBlocked = false;
+  bool _blocking = false;
   bool _isContact = false;
   String? _error;
 
@@ -56,10 +58,17 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
       _error = null;
     });
     try {
-      final user = await context.read<ApiClient>().getUser(widget.userId);
+      final api = context.read<ApiClient>();
+      final user = await api.getUser(widget.userId);
+      var blocked = false;
+      try {
+        final blocks = await api.getBlocks();
+        blocked = blocks.any((item) => (item['user_id'] as num?)?.toInt() == widget.userId);
+      } catch (_) {}
       if (!mounted) return;
       setState(() {
         _user = user;
+        _isBlocked = blocked;
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -87,6 +96,30 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
     } on ApiException catch (error) {
       if (!mounted) return;
       setState(() => _addingContact = false);
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _toggleBlock() async {
+    if (_blocking) return;
+    setState(() => _blocking = true);
+    try {
+      final api = context.read<ApiClient>();
+      if (_isBlocked) {
+        await api.unblockUser(widget.userId);
+      } else {
+        await api.blockUser(widget.userId);
+      }
+      if (!mounted) return;
+      setState(() {
+        _isBlocked = !_isBlocked;
+        _blocking = false;
+      });
+      context.read<AppState>().refreshChats(immediate: true);
+      showAppSnack(context, _isBlocked ? 'Пользователь заблокирован' : 'Пользователь разблокирован');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _blocking = false);
       showAppSnack(context, error.message, error: true);
     }
   }
@@ -253,6 +286,14 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
                           label: Text(
                             _isContact ? 'Уже в контактах' : 'Добавить в контакты',
                           ),
+                        ),
+                        const SizedBox(height: 10),
+                        OutlinedButton.icon(
+                          onPressed: _blocking ? null : _toggleBlock,
+                          icon: _blocking
+                              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                              : Icon(_isBlocked ? Icons.lock_open_rounded : Icons.block_rounded),
+                          label: Text(_isBlocked ? 'Разблокировать' : 'Заблокировать'),
                         ),
                       ],
                     ],

@@ -64,6 +64,8 @@ class Session extends ChangeNotifier {
   int _uiScalePercent = 100;
   bool _compactChats = false;
   bool _notificationsEnabled = true;
+  bool _isBanned = false;
+  String? _banReason;
   String _quickReaction = defaultQuickReaction;
   List<String> _navOrder = List<String>.of(defaultNavOrder);
 
@@ -98,6 +100,15 @@ class Session extends ChangeNotifier {
       (_designOptions[designId] ?? const {}).isNotEmpty;
 
   bool get isLoggedIn => _token != null && _userId != null;
+  bool get isBanned => _isBanned;
+  String? get banReason => _banReason;
+
+  void setBanStatus(bool banned, String? reason) {
+    if (_isBanned == banned && _banReason == reason) return;
+    _isBanned = banned;
+    _banReason = banned ? (reason?.trim().isNotEmpty == true ? reason!.trim() : 'Причина не указана') : null;
+    notifyListeners();
+  }
   bool get isLightTheme => _theme == 'light';
 
   /// Аккаунты, в которые входили на этом устройстве (сначала недавние).
@@ -276,6 +287,8 @@ class Session extends ChangeNotifier {
     _username = (data['username'] as String?) ?? '';
     _nickname = (data['nickname'] as String?) ?? '';
     _avatarUrl = _emptyToNull(data['avatar_url'] as String?);
+    _isBanned = data['is_banned'] == true;
+    _banReason = _isBanned ? (data['ban_reason'] as String? ?? 'Причина не указана') : null;
 
     final loggedIn = _token != null && _token!.isNotEmpty && _userId != null;
     if (loggedIn) {
@@ -314,6 +327,8 @@ class Session extends ChangeNotifier {
     _username = '';
     _nickname = '';
     _avatarUrl = null;
+    _isBanned = false;
+    _banReason = null;
 
     final prefs = _prefs;
     if (prefs != null) {
@@ -372,6 +387,8 @@ class Session extends ChangeNotifier {
     _username = account.username;
     _nickname = account.nickname;
     _avatarUrl = account.avatarUrl;
+    _isBanned = false;
+    _banReason = null;
 
     final prefs = _prefs;
     if (prefs != null) {

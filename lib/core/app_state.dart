@@ -43,6 +43,7 @@ class AppState extends ChangeNotifier {
   }) {
     session.addListener(_onSessionChanged);
     api.onUnauthorized = _onUnauthorized;
+    api.onBanned = (reason) => session.setBanStatus(true, reason);
     realtime.connected.addListener(_onConnectionChanged);
     if (session.isLoggedIn) {
       _start();
@@ -62,6 +63,10 @@ class AppState extends ChangeNotifier {
   }
 
   void _onSessionChanged() {
+    if (session.isBanned) {
+      if (_running) _stop();
+      return;
+    }
     final accountId = session.activeAccountId;
     if (accountId == _activeAccountId) return;
     // Аккаунт сменился без выхода: старые чаты, присутствие и сокет
