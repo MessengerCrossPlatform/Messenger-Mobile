@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.16",
-      "versionDate": "2026-12-19T23:52:02Z",
-      "versionDescription": "Обновление Messenger 1.1.16 (build 19): feat: добавить сохранение и переключение аккаунтов",
+      "version": "1.1.17",
+      "versionDate": "2026-12-20T12:14:35Z",
+      "versionDescription": "Обновление Messenger 1.1.17 (build 20): fix: import profile snackbar helper",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 9532798,
+      "size": 9541682,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
