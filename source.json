@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.17",
-      "versionDate": "2026-12-20T12:14:35Z",
-      "versionDescription": "Обновление Messenger 1.1.17 (build 20): fix: import profile snackbar helper",
+      "version": "1.1.18",
+      "versionDate": "2026-12-20T21:16:50Z",
+      "versionDescription": "Обновление Messenger 1.1.18 (build 21): feat: implement account blocking",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 9541682,
+      "size": 9543082,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
