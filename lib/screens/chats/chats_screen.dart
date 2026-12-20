@@ -66,10 +66,8 @@ class _ChatsScreenState extends State<ChatsScreen> {
     }
   }
 
-  /// Долгое нажатие на строку чата: закрепить/открепить или убрать из списка.
+  /// Долгое нажатие на строку чата: закрепить/открепить или открыть действия.
   Future<void> _showChatActions(Chat chat) async {
-    if (chat.isFavorites) return;
-
     final action = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -99,30 +97,34 @@ class _ChatsScreenState extends State<ChatsScreen> {
                 title: Text(chat.isPinned ? 'Открепить чат' : 'Закрепить чат'),
                 onTap: () => Navigator.pop(sheetContext, 'pin'),
               ),
-              ListTile(
-                leading: Icon(
-                  chat.isMuted
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_off_outlined,
+              if (!chat.isFavorites) ...[
+                ListTile(
+                  leading: Icon(
+                    chat.isMuted
+                        ? Icons.notifications_active_outlined
+                        : Icons.notifications_off_outlined,
+                  ),
+                  title: Text(
+                    chat.isMuted
+                        ? 'Включить уведомления'
+                        : 'Выключить уведомления',
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, 'mute'),
                 ),
-                title: Text(
-                  chat.isMuted
-                      ? 'Включить уведомления'
-                      : 'Выключить уведомления',
+                ListTile(
+                  leading: Icon(
+                    Icons.delete_outline_rounded,
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                  title: Text(
+                    'Удалить чат',
+                    style: TextStyle(
+                      color: Theme.of(context).colorScheme.error,
+                    ),
+                  ),
+                  onTap: () => Navigator.pop(sheetContext, 'delete'),
                 ),
-                onTap: () => Navigator.pop(sheetContext, 'mute'),
-              ),
-              ListTile(
-                leading: Icon(
-                  Icons.delete_outline_rounded,
-                  color: Theme.of(context).colorScheme.error,
-                ),
-                title: Text(
-                  'Удалить чат',
-                  style: TextStyle(color: Theme.of(context).colorScheme.error),
-                ),
-                onTap: () => Navigator.pop(sheetContext, 'delete'),
-              ),
+              ],
               const SizedBox(height: 8),
             ],
           ),
@@ -344,7 +346,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
           draft: appState.draftFor(chat.id),
           online: appState.isOnline(chat.peerId),
           onTap: () => _openChat(chat),
-          onLongPress: chat.isFavorites ? null : () => _showChatActions(chat),
+          onLongPress: () => _showChatActions(chat),
         );
       },
     );
