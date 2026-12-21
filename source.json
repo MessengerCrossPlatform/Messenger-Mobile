@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.18",
-      "versionDate": "2026-12-20T21:16:50Z",
-      "versionDescription": "Обновление Messenger 1.1.18 (build 21): feat: implement account blocking",
+      "version": "1.1.19",
+      "versionDate": "2026-12-21T13:33:03Z",
+      "versionDescription": "Обновление Messenger 1.1.19 (build 22): fix: resolve android storage permission manifest conflict",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 9543082,
+      "size": 9587049,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
