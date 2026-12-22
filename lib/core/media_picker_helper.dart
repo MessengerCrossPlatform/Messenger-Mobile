@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
@@ -60,27 +58,19 @@ Future<PickedVideo?> pickVideoForUpload() async {
 }
 
 Future<UploadData?> pickMusicForUpload() async {
-  FilePickerResult? result;
+  PlatformFile? picked;
   try {
-    result = await FilePicker.platform.pickFiles(
-      type: FileType.audio,
-      allowMultiple: false,
-      withData: false,
-    );
+    picked = await FilePicker.pickFile(type: FileType.audio);
   } catch (_) {
     throw const MediaPickException('Не удалось открыть выбор файлов');
   }
-  if (result == null || result.files.isEmpty) return null;
-  final picked = result.files.single;
-  if (picked.size <= 0) throw const MediaPickException('Выбранный аудиофайл пуст');
-  if (picked.size > maxMediaUploadBytes) {
+  if (picked == null) return null;
+  final size = await picked.length();
+  if (size <= 0) throw const MediaPickException('Выбранный аудиофайл пуст');
+  if (size > maxMediaUploadBytes) {
     throw const MediaPickException('Музыкальный файл не должен превышать 500 МБ');
   }
-  final path = picked.path;
-  if (path == null || path.isEmpty) {
-    throw const MediaPickException('Не удалось получить выбранный файл');
-  }
-  final bytes = await File(path).readAsBytes();
+  final bytes = await picked.readAsBytes();
   if (bytes.isEmpty) throw const MediaPickException('Выбранный аудиофайл пуст');
   final name = picked.name.trim().isEmpty ? 'audio' : picked.name;
   return UploadData(
