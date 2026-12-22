@@ -7,7 +7,7 @@ import '../models/saved_account.dart';
 import 'designs.dart';
 import 'reactions.dart';
 
-/// Сессия: адрес сервера, JWT и данные пользователя.
+/// Сессия: адрес сервера, выбранный аккаунт и данные пользователя.
 ///
 /// Всё хранится в SharedPreferences и переживает перезапуск приложения.
 /// Тема, дизайн, масштаб, обои и порядок кнопок навигации — клиентские
@@ -31,7 +31,6 @@ class Session extends ChangeNotifier {
   ];
 
   static const String _kBaseUrl = 'messenger_base_url';
-  static const String _kToken = 'messenger_token';
   static const String _kUserId = 'messenger_user_id';
   static const String _kUsername = 'messenger_username';
   static const String _kNickname = 'messenger_nickname';
@@ -51,7 +50,6 @@ class Session extends ChangeNotifier {
   List<SavedAccount> _accounts = <SavedAccount>[];
 
   String _baseUrl = defaultBaseUrl;
-  String? _token;
   int? _userId;
   String _username = '';
   String _nickname = '';
@@ -70,7 +68,6 @@ class Session extends ChangeNotifier {
   List<String> _navOrder = List<String>.of(defaultNavOrder);
 
   String get baseUrl => _baseUrl;
-  String? get token => _token;
   int? get userId => _userId;
   String get username => _username;
   String get nickname => _nickname;
@@ -99,7 +96,7 @@ class Session extends ChangeNotifier {
   bool hasCustomOptions(String designId) =>
       (_designOptions[designId] ?? const {}).isNotEmpty;
 
-  bool get isLoggedIn => _token != null && _userId != null;
+  bool get isLoggedIn => _userId != null;
   bool get isBanned => _isBanned;
   String? get banReason => _banReason;
 
@@ -137,22 +134,18 @@ class Session extends ChangeNotifier {
     if (storedBase != null && storedBase.trim().isNotEmpty) {
       _baseUrl = _normalizeBaseUrl(storedBase);
     }
-    _token = prefs.getString(_kToken);
     final storedId = prefs.getInt(_kUserId);
     _userId = storedId;
     _username = prefs.getString(_kUsername) ?? '';
     _nickname = prefs.getString(_kNickname) ?? '';
     _avatarUrl = _emptyToNull(prefs.getString(_kAvatar));
     _accounts = _decodeAccounts(prefs.getString(_kAccounts));
-    if (prefs.getString(_kAccounts) == null &&
-        _token != null &&
-        _userId != null) {
-      // Аккаунт вошёл до появления реестра — сохраняем его в список,
-      // чтобы он сразу появился в «Моих аккаунтах».
+    // Старые установки переносят активный аккаунт в реестр по user_id.
+    // JWT больше не читается и удаляется из локального хранилища.
+    if (prefs.getString(_kAccounts) == null && _userId != null) {
       _accounts = <SavedAccount>[
         SavedAccount(
           userId: _userId!,
-          token: _token!,
           username: _username,
           nickname: _nickname,
           avatarUrl: _avatarUrl,
@@ -160,8 +153,11 @@ class Session extends ChangeNotifier {
           lastUsedAt: DateTime.now(),
         ),
       ];
-      await _saveAccounts();
     }
+    // Перезаписываем старый реестр в формате без token-полей и удаляем
+    // отдельный JWT-ключ из SharedPreferences.
+    await _saveAccounts();
+    await prefs.remove('messenger_token');
     _theme = prefs.getString(_kTheme) == 'light' ? 'light' : 'dark';
     _wallpaperUrl = _emptyToNull(prefs.getString(_kWallpaper));
     _design = designById(prefs.getString(_kDesign) ?? 'classic').id;
@@ -241,9 +237,7 @@ class Session extends ChangeNotifier {
       for (final item in decoded) {
         if (item is! Map) continue;
         final account = SavedAccount.fromJson(Map<String, dynamic>.from(item));
-        if (account.userId <= 0 ||
-            account.token.isEmpty ||
-            account.baseUrl.isEmpty) {
+        if (account.userId <= 0 || account.baseUrl.isEmpty) {
           continue;
         }
         if (seen.add(account.id)) result.add(account);
@@ -282,7 +276,6 @@ class Session extends ChangeNotifier {
   }
 
   Future<void> saveLogin(Map<String, dynamic> data) async {
-    _token = data['access_token'] as String?;
     _userId = (data['user_id'] as num?)?.toInt();
     _username = (data['username'] as String?) ?? '';
     _nickname = (data['nickname'] as String?) ?? '';
@@ -290,12 +283,11 @@ class Session extends ChangeNotifier {
     _isBanned = data['is_banned'] == true;
     _banReason = _isBanned ? (data['ban_reason'] as String? ?? 'Причина не указана') : null;
 
-    final loggedIn = _token != null && _token!.isNotEmpty && _userId != null;
+    final loggedIn = _userId != null;
     if (loggedIn) {
       _upsertAccount(
         SavedAccount(
           userId: _userId!,
-          token: _token!,
           username: _username,
           nickname: _nickname,
           avatarUrl: _avatarUrl,
@@ -308,7 +300,6 @@ class Session extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs != null) {
       await Future.wait([
-        if (_token != null) prefs.setString(_kToken, _token!),
         if (_userId != null) prefs.setInt(_kUserId, _userId!),
         prefs.setString(_kUsername, _username),
         prefs.setString(_kNickname, _nickname),
@@ -322,7 +313,6 @@ class Session extends ChangeNotifier {
   /// Выход из аккаунта: активная сессия снимается, но запись остаётся
   /// в списке сохранённых — войти обратно можно одним нажатием.
   Future<void> clear() async {
-    _token = null;
     _userId = null;
     _username = '';
     _nickname = '';
@@ -333,7 +323,6 @@ class Session extends ChangeNotifier {
     final prefs = _prefs;
     if (prefs != null) {
       await Future.wait([
-        prefs.remove(_kToken),
         prefs.remove(_kUserId),
         prefs.remove(_kUsername),
         prefs.remove(_kNickname),
@@ -344,8 +333,7 @@ class Session extends ChangeNotifier {
   }
 
   /// Убирает активный аккаунт из реестра устройства и снимает сессию.
-  /// Используется, когда токен протух (401) или аккаунт удалён на сервере:
-  /// остальные сохранённые аккаунты при этом не трогаются.
+  /// Остальные сохранённые аккаунты при этом не трогаются.
   Future<void> removeActiveAccount() async {
     final id = activeAccountId;
     if (id == null) {
@@ -382,7 +370,6 @@ class Session extends ChangeNotifier {
     _accounts[index] = account;
 
     _baseUrl = account.baseUrl;
-    _token = account.token;
     _userId = account.userId;
     _username = account.username;
     _nickname = account.nickname;
@@ -394,7 +381,6 @@ class Session extends ChangeNotifier {
     if (prefs != null) {
       await Future.wait([
         prefs.setString(_kBaseUrl, _baseUrl),
-        prefs.setString(_kToken, account.token),
         prefs.setInt(_kUserId, account.userId),
         prefs.setString(_kUsername, account.username),
         prefs.setString(_kNickname, account.nickname),

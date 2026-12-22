@@ -42,7 +42,6 @@ class AppState extends ChangeNotifier {
     required this.realtime,
   }) {
     session.addListener(_onSessionChanged);
-    api.onUnauthorized = _onUnauthorized;
     api.onBanned = (reason) => session.setBanStatus(true, reason);
     realtime.connected.addListener(_onConnectionChanged);
     if (session.isLoggedIn) {
@@ -73,14 +72,6 @@ class AppState extends ChangeNotifier {
     // принадлежат прежнему пользователю — перезапускаем всё заново.
     if (_running) _stop();
     if (accountId != null) _start();
-  }
-
-  void _onUnauthorized() {
-    if (session.isLoggedIn) {
-      // Протух только токен активного аккаунта: убираем его из реестра
-      // устройства, остальные сохранённые аккаунты остаются.
-      session.removeActiveAccount();
-    }
   }
 
   void _start() {

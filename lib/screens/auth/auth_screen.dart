@@ -14,7 +14,7 @@ class AuthScreen extends StatefulWidget {
   /// текущая сессия остаётся активной до успешного входа.
   final bool addAccount;
 
-  /// Логин, подставленный в форму заранее (например, у аккаунта истёк токен).
+  /// Логин, подставленный в форму заранее.
   final String? initialUsername;
 
   const AuthScreen({
@@ -126,23 +126,6 @@ class _AuthScreenState extends State<AuthScreen> {
       return;
     }
 
-    // Токен протух — не отправляем его на сервер, а сразу просим пароль.
-    if (account.isTokenExpired) {
-      _setMode(true);
-      setState(() {
-        _username.text = account.usernameWithoutAt;
-        _password.clear();
-        _error = null;
-      });
-      _passwordFocus.requestFocus();
-      showAppSnack(
-        context,
-        'Сессия истекла — введите пароль, чтобы войти снова',
-        error: true,
-      );
-      return;
-    }
-
     setState(() {
       _busy = true;
       _error = null;
@@ -227,16 +210,11 @@ class _AuthScreenState extends State<AuthScreen> {
     final scheme = Theme.of(context).colorScheme;
     final subtle = AppTheme.subtleText(context);
     final active = session.isActiveAccount(account);
-    final expired = !active && account.isTokenExpired;
     final name = account.displayName.trim().isEmpty
         ? '?'
         : account.displayName.trim();
     final username = account.usernameWithoutAt;
-    final subtitle = username.isEmpty
-        ? (expired ? 'Сессия истекла' : '')
-        : expired
-            ? '@$username · сессия истекла'
-            : '@$username';
+    final subtitle = username.isEmpty ? '' : '@$username';
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -277,7 +255,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
                             fontSize: 12,
-                            color: expired ? scheme.error : subtle,
+                            color: subtle,
                           ),
                         ),
                       ],

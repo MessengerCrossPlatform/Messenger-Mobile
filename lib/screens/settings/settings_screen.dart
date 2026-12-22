@@ -116,17 +116,6 @@ class SettingsScreenState extends State<SettingsScreen> {
     final session = context.read<Session>();
     if (session.isActiveAccount(account)) return;
 
-    // Токен протух — открываем экран входа с подставленным логином.
-    if (account.isTokenExpired) {
-      showAppSnack(
-        context,
-        'Сессия истекла — введите пароль, чтобы войти снова',
-        error: true,
-      );
-      await _addAccountFor(account);
-      return;
-    }
-
     final switched = await session.switchAccount(account.id);
     if (!mounted) return;
     if (!switched) {
@@ -168,16 +157,11 @@ class SettingsScreenState extends State<SettingsScreen> {
     Color subtle,
   ) {
     final active = session.isActiveAccount(account);
-    final expired = !active && account.isTokenExpired;
     final name = account.displayName.trim().isEmpty
         ? '?'
         : account.displayName.trim();
     final username = account.usernameWithoutAt;
-    final subtitle = username.isEmpty
-        ? (expired ? 'Сессия истекла' : '')
-        : expired
-            ? '@$username · сессия истекла'
-            : '@$username';
+    final subtitle = username.isEmpty ? '' : '@$username';
 
     return ListTile(
       contentPadding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
@@ -227,7 +211,7 @@ class SettingsScreenState extends State<SettingsScreen> {
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 12,
-                color: expired ? scheme.error : subtle,
+                color: subtle,
               ),
             ),
       trailing: active
@@ -246,9 +230,7 @@ class SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 Icon(
-                  expired
-                      ? Icons.lock_clock_rounded
-                      : Icons.chevron_right_rounded,
+                  Icons.chevron_right_rounded,
                   size: 20,
                   color: subtle,
                 ),

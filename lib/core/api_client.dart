@@ -95,8 +95,6 @@ class ApiClient {
   final Session session;
   final http.Client _client = http.Client();
 
-  /// Вызывается, когда сервер ответил 401 на запрос с токеном.
-  void Function()? onUnauthorized;
   void Function(String reason)? onBanned;
 
   ApiClient(this.session);
@@ -123,9 +121,9 @@ class ApiClient {
 
   Map<String, String> _headers({bool auth = true}) {
     final headers = <String, String>{'Accept': 'application/json'};
-    final token = session.token;
-    if (auth && token != null && token.isNotEmpty) {
-      headers['Authorization'] = 'Bearer $token';
+    final userId = session.userId;
+    if (auth && userId != null) {
+      headers['X-User-ID'] = '$userId';
     }
     return headers;
   }
@@ -137,7 +135,6 @@ class ApiClient {
     bool auth = true,
     Duration timeout = const Duration(seconds: 25),
   }) async {
-    final usedToken = auth ? session.token : null;
     try {
       final request = http.Request(method, Uri.parse(absoluteUrl(path)));
       request.headers.addAll(_headers(auth: auth));
@@ -150,8 +147,6 @@ class ApiClient {
       return _decode(
         streamed.statusCode,
         bytes,
-        auth: auth,
-        usedToken: usedToken,
       );
     } on ApiException {
       rethrow;
@@ -173,7 +168,6 @@ class ApiClient {
     bool auth = true,
     Duration timeout = const Duration(seconds: 60),
   }) async {
-    final usedToken = auth ? session.token : null;
     try {
       final request = http.MultipartRequest(
         method,
@@ -208,8 +202,6 @@ class ApiClient {
       return _decode(
         streamed.statusCode,
         bytes,
-        auth: auth,
-        usedToken: usedToken,
       );
     } on ApiException {
       rethrow;
@@ -224,10 +216,8 @@ class ApiClient {
 
   dynamic _decode(
     int status,
-    List<int> bytes, {
-    bool auth = true,
-    String? usedToken,
-  }) {
+    List<int> bytes,
+  ) {
     final raw = utf8.decode(bytes, allowMalformed: true).trim();
     dynamic data;
     if (raw.isNotEmpty) {
@@ -239,14 +229,6 @@ class ApiClient {
     }
 
     if (status >= 200 && status < 300) return data;
-
-    if (status == 401 && auth) {
-      // Пока запрос летел, пользователь мог переключить аккаунт: запоздавший
-      // 401 от прежнего токена не должен разлогинивать новый аккаунт.
-      if (usedToken == null || session.token == usedToken) {
-        onUnauthorized?.call();
-      }
-    }
 
     var message = 'Ошибка сервера ($status)';
     if (data is Map) {

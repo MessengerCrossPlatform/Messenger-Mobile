@@ -52,9 +52,8 @@ class RealtimeClient {
   Future<void> _open() async {
     if (_manuallyClosed || _connecting || _channel != null) return;
 
-    final token = session.token;
     final userId = session.userId;
-    if (token == null || token.isEmpty || userId == null) return;
+    if (userId == null) return;
 
     final generation = _generation;
     _connecting = true;
@@ -64,7 +63,6 @@ class RealtimeClient {
       final uri = base.replace(
         scheme: base.scheme == 'https' ? 'wss' : 'ws',
         path: '/ws/$userId',
-        queryParameters: {'token': token},
       );
       channel = WebSocketChannel.connect(uri);
       await channel.ready.timeout(const Duration(seconds: 12));
