@@ -65,6 +65,24 @@ String guessAudioMimeType(String filename) {
   return 'audio/webm';
 }
 
+String guessVideoMimeType(String filename) {
+  final lower = filename.toLowerCase();
+  if (lower.endsWith('.mov')) return 'video/quicktime';
+  if (lower.endsWith('.webm')) return 'video/webm';
+  if (lower.endsWith('.mkv')) return 'video/x-matroska';
+  return 'video/mp4';
+}
+
+String guessMusicMimeType(String filename) {
+  final lower = filename.toLowerCase();
+  if (lower.endsWith('.mp3')) return 'audio/mpeg';
+  if (lower.endsWith('.m4a') || lower.endsWith('.aac')) return 'audio/mp4';
+  if (lower.endsWith('.wav')) return 'audio/wav';
+  if (lower.endsWith('.flac')) return 'audio/flac';
+  if (lower.endsWith('.ogg') || lower.endsWith('.opus')) return 'audio/ogg';
+  return 'application/octet-stream';
+}
+
 String guessVideoNoteMimeType(String filename) {
   final lower = filename.toLowerCase();
   if (lower.endsWith('.webm')) return 'video/webm';
@@ -176,7 +194,9 @@ class ApiClient {
       for (final item in files) {
         request.files.add(
           http.MultipartFile.fromBytes(
-            'files',
+            files.length == 1 && path == '/api/messages/video'
+                ? 'thumbnail'
+                : 'files',
             item.bytes,
             filename: item.filename,
             contentType: MediaType.parse(item.mimeType),
@@ -653,6 +673,52 @@ class ApiClient {
       // предыдущая версия сервера.
       file: files.length == 1 ? files.first : null,
       files: files.length == 1 ? const <UploadData>[] : files,
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Обычный музыкальный файл (до 500 МБ).
+  Future<Message> uploadMusic(
+    int chatId,
+    UploadData file, {
+    String? caption,
+    int? replyToId,
+  }) async {
+    final fields = <String, String>{'chat_id': '$chatId'};
+    if (caption != null && caption.trim().isNotEmpty) {
+      fields['caption'] = caption.trim();
+    }
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart(
+      'POST',
+      '/api/messages/music',
+      fields: fields,
+      file: file,
+      timeout: const Duration(minutes: 15),
+    );
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// Обычное видео и его JPEG-превью (до 500 МБ).
+  Future<Message> uploadVideo(
+    int chatId,
+    UploadData file,
+    UploadData thumbnail, {
+    String? caption,
+    int? replyToId,
+  }) async {
+    final fields = <String, String>{'chat_id': '$chatId'};
+    if (caption != null && caption.trim().isNotEmpty) {
+      fields['caption'] = caption.trim();
+    }
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart(
+      'POST',
+      '/api/messages/video',
+      fields: fields,
+      file: file,
+      files: <UploadData>[thumbnail],
+      timeout: const Duration(minutes: 15),
     );
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }

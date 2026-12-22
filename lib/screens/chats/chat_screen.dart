@@ -10,6 +10,7 @@ import 'package:record/record.dart';
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/image_picker_helper.dart';
+import '../../core/media_picker_helper.dart';
 import '../../core/message_grouping.dart';
 import '../../core/reactions.dart';
 import '../../core/realtime.dart';
@@ -1010,6 +1011,109 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
+  Future<void> _pickAndSendVideo() async {
+    if (_sending || _uploading || !_canPost || _editing != null) return;
+    try {
+      setState(() => _uploading = true);
+      final picked = await pickVideoForUpload();
+      if (picked == null || !mounted) return;
+      final message = await _api.uploadVideo(
+        widget.chatId,
+        picked.video,
+        picked.thumbnail,
+        caption: _input.text.trim().isEmpty ? null : _input.text.trim(),
+        replyToId: _replyingTo?.id,
+      );
+      _rt.markSeen(message.id);
+      if (!mounted) return;
+      setState(() {
+        _addMessage(message);
+        _replyingTo = null;
+        _input.clear();
+        _sendEnabled = false;
+      });
+      unawaited(_app.clearDraft(widget.chatId));
+      _scrollToBottom();
+    } on MediaPickException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } on ApiException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _pickAndSendMusic() async {
+    if (_sending || _uploading || !_canPost || _editing != null) return;
+    try {
+      setState(() => _uploading = true);
+      final picked = await pickMusicForUpload();
+      if (picked == null || !mounted) return;
+      final message = await _api.uploadMusic(
+        widget.chatId,
+        picked,
+        caption: _input.text.trim().isEmpty ? null : _input.text.trim(),
+        replyToId: _replyingTo?.id,
+      );
+      _rt.markSeen(message.id);
+      if (!mounted) return;
+      setState(() {
+        _addMessage(message);
+        _replyingTo = null;
+        _input.clear();
+        _sendEnabled = false;
+      });
+      unawaited(_app.clearDraft(widget.chatId));
+      _scrollToBottom();
+    } on MediaPickException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } on ApiException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _uploading = false);
+    }
+  }
+
+  Future<void> _openAttachmentPicker() async {
+    if (_sending || _uploading || !_canPost || _recording || _recordStarting) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      backgroundColor: AppTheme.surfaceCard(context),
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.photo_library_outlined),
+                title: const Text('Фотографии'),
+                onTap: () => Navigator.pop(sheetContext, 'photo'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.videocam_outlined),
+                title: const Text('Видео'),
+                subtitle: const Text('С превью и воспроизведением в чате'),
+                onTap: () => Navigator.pop(sheetContext, 'video'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.music_note_rounded),
+                title: const Text('Музыка'),
+                subtitle: const Text('Аудиофайлы до 500 МБ'),
+                onTap: () => Navigator.pop(sheetContext, 'music'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return;
+    if (choice == 'photo') await _pickAndSendImage();
+    if (choice == 'video') await _pickAndSendVideo();
+    if (choice == 'music') await _pickAndSendMusic();
+  }
+
   Future<void> _replaceEditingImage(Message editing) async {
     try {
       final file = await pickImageForUpload();
@@ -1077,6 +1181,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         !message.isDeleted &&
         !message.hasAudio &&
         !message.hasVideoNote &&
+        !message.hasVideo &&
+        !message.hasMusic &&
         message.forwardedFromNickname == null;
     final canDelete = mine && !message.isDeleted;
     final canCopy =
@@ -2237,6 +2343,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   imageUrls: _mediaUrls(message),
                   audioUrl: _api.mediaUrl(message.audioUrl),
                   videoNoteUrl: _api.mediaUrl(message.videoNoteUrl),
+                  videoUrl: _api.mediaUrl(message.videoUrl),
+                  videoThumbnailUrl: _api.mediaUrl(message.videoThumbnailUrl),
+                  musicUrl: _api.mediaUrl(message.musicUrl),
                   canReact: canReact,
                   onReactionTap: (emoji) => _toggleReaction(message, emoji),
                   onReactionLongPress: !_isFavorites && !_isChannel
@@ -2316,8 +2425,10 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             ? 'Сообщение удалено'
             : (reply.text?.trim().isNotEmpty == true
                   ? reply.text!
-                  : (reply.hasVideoNote
-                        ? '📹 Видеосообщение'
+                  : (reply.hasVideoNote || reply.hasVideo
+                        ? '📹 Видео'
+                        : reply.hasMusic
+                        ? '🎵 Музыка'
                         : reply.hasAudio
                         ? '🎤 Голосовое сообщение'
                         : reply.hasImage
@@ -2374,14 +2485,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   IconButton(
-                    tooltip: 'Прикрепить изображение',
+                    tooltip: 'Прикрепить файл',
                     onPressed: _sending || _uploading
                         ? null
-                        : _pickAndSendImage,
-                    icon: Icon(
-                      Icons.add_photo_alternate_outlined,
-                      color: subtle,
-                    ),
+                        : _openAttachmentPicker,
+                    icon: Icon(Icons.add_circle_outline_rounded, color: subtle),
                   ),
                   Expanded(
                     child: TextField(

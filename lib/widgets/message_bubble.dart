@@ -6,6 +6,8 @@ import '../models/message.dart';
 import '../models/message_reaction.dart';
 import 'video_note_player.dart';
 import 'voice_message_player.dart';
+import 'video_message_player.dart';
+import 'music_message_player.dart';
 
 class MessageBubble extends StatelessWidget {
   final Message message;
@@ -24,6 +26,9 @@ class MessageBubble extends StatelessWidget {
 
   /// Полная ссылка на видеосообщение-кружок, если оно есть.
   final String? videoNoteUrl;
+  final String? videoUrl;
+  final String? videoThumbnailUrl;
+  final String? musicUrl;
   final VoidCallback? onLongPress;
   final VoidCallback? onTap;
 
@@ -56,6 +61,9 @@ class MessageBubble extends StatelessWidget {
     this.imageUrls = const <String>[],
     this.audioUrl,
     this.videoNoteUrl,
+    this.videoUrl,
+    this.videoThumbnailUrl,
+    this.musicUrl,
     this.onLongPress,
     this.onTap,
     this.onSenderTap,
@@ -94,6 +102,8 @@ class MessageBubble extends StatelessWidget {
         videoNoteUrl != null &&
         videoNoteUrl!.isNotEmpty &&
         !message.isDeleted;
+    final hasVideo = videoUrl != null && videoUrl!.isNotEmpty && !message.isDeleted;
+    final hasMusic = musicUrl != null && musicUrl!.isNotEmpty && !message.isDeleted;
     final text = message.isDeleted ? null : message.text;
     final showQuote = !message.isDeleted && message.hasReply;
     final showForwarded =
@@ -309,6 +319,30 @@ class MessageBubble extends StatelessWidget {
                               url: videoNoteUrl!,
                               durationSeconds: message.videoNoteDuration ?? 0,
                               textColor: textColor,
+                              accentColor: isMine ? textColor : scheme.primary,
+                            ),
+                          ),
+                        if (hasVideo)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
+                            child: VideoMessagePlayer(
+                              url: videoUrl!,
+                              thumbnailUrl: videoThumbnailUrl,
+                              name: message.videoName ?? 'Видео',
+                              textColor: textColor,
+                              secondaryColor: secondaryColor,
+                              accentColor: isMine ? textColor : scheme.primary,
+                            ),
+                          ),
+                        if (hasMusic)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(0, 6, 0, 0),
+                            child: MusicMessagePlayer(
+                              url: musicUrl!,
+                              name: message.musicName ?? 'Аудиофайл',
+                              size: message.musicSize,
+                              textColor: textColor,
+                              secondaryColor: secondaryColor,
                               accentColor: isMine ? textColor : scheme.primary,
                             ),
                           ),

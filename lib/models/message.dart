@@ -19,6 +19,13 @@ class Message {
   /// Видеосообщение-кружок: ссылка на файл и длительность в секундах.
   final String? videoNoteUrl;
   final int? videoNoteDuration;
+  final String? videoUrl;
+  final String? videoName;
+  final int? videoSize;
+  final String? videoThumbnailUrl;
+  final String? musicUrl;
+  final String? musicName;
+  final int? musicSize;
   final DateTime createdAt;
   final int? replyToId;
   final String? replyToNickname;
@@ -51,6 +58,13 @@ class Message {
     this.audioDuration,
     this.videoNoteUrl,
     this.videoNoteDuration,
+    this.videoUrl,
+    this.videoName,
+    this.videoSize,
+    this.videoThumbnailUrl,
+    this.musicUrl,
+    this.musicName,
+    this.musicSize,
     required this.createdAt,
     this.replyToId,
     this.replyToNickname,
@@ -80,6 +94,13 @@ class Message {
       audioDuration: jsonInt(json['audio_duration']),
       videoNoteUrl: jsonString(json['video_note_url']),
       videoNoteDuration: jsonInt(json['video_note_duration']),
+      videoUrl: jsonString(json['video_url']),
+      videoName: jsonString(json['video_name']),
+      videoSize: jsonInt(json['video_size']),
+      videoThumbnailUrl: jsonString(json['video_thumbnail_url']),
+      musicUrl: jsonString(json['music_url']),
+      musicName: jsonString(json['music_name']),
+      musicSize: jsonInt(json['music_size']),
       createdAt: jsonDate(json['created_at']) ?? DateTime.now(),
       replyToId: jsonInt(json['reply_to_id']),
       replyToNickname: jsonString(json['reply_to_nickname']),
@@ -119,6 +140,10 @@ class Message {
   bool get hasVideoNote =>
       videoNoteUrl != null && videoNoteUrl!.isNotEmpty && !isDeleted;
 
+  bool get hasVideo => videoUrl != null && videoUrl!.isNotEmpty && !isDeleted;
+
+  bool get hasMusic => musicUrl != null && musicUrl!.isNotEmpty && !isDeleted;
+
   bool get hasReply =>
       replyToId != null ||
       (replyToNickname != null && replyToNickname!.isNotEmpty) ||
@@ -128,7 +153,8 @@ class Message {
     if (isDeleted) return 'Сообщение удалено';
     final text = replyToText;
     if (text != null && text.isNotEmpty) return text;
-    if (hasVideoNote) return '📹 Видеосообщение';
+    if (hasVideoNote || hasVideo) return '📹 Видео';
+    if (hasMusic) return '🎵 Музыка';
     if (hasAudio) return '🎤 Голосовое сообщение';
     if (hasImage) return '📷 Изображение';
     return 'Сообщение';
@@ -142,6 +168,13 @@ class Message {
     int? audioDuration,
     String? videoNoteUrl,
     int? videoNoteDuration,
+    String? videoUrl,
+    String? videoName,
+    int? videoSize,
+    String? videoThumbnailUrl,
+    String? musicUrl,
+    String? musicName,
+    int? musicSize,
     DateTime? editedAt,
     bool? isDeleted,
     String? status,
@@ -164,6 +197,13 @@ class Message {
       audioDuration: audioDuration ?? this.audioDuration,
       videoNoteUrl: videoNoteUrl ?? this.videoNoteUrl,
       videoNoteDuration: videoNoteDuration ?? this.videoNoteDuration,
+      videoUrl: videoUrl ?? this.videoUrl,
+      videoName: videoName ?? this.videoName,
+      videoSize: videoSize ?? this.videoSize,
+      videoThumbnailUrl: videoThumbnailUrl ?? this.videoThumbnailUrl,
+      musicUrl: musicUrl ?? this.musicUrl,
+      musicName: musicName ?? this.musicName,
+      musicSize: musicSize ?? this.musicSize,
       createdAt: createdAt,
       replyToId: replyToId,
       replyToNickname: replyToNickname,
