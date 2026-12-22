@@ -48,6 +48,7 @@ class MessageBubble extends StatelessWidget {
 
   /// Нажатие на галочки — список прочитавших.
   final VoidCallback? onStatusTap;
+  final Widget? channelFooter;
 
   const MessageBubble({
     super.key,
@@ -73,6 +74,7 @@ class MessageBubble extends StatelessWidget {
     this.onReactionLongPress,
     this.onDoubleTap,
     this.onStatusTap,
+    this.channelFooter,
   });
 
   @override
@@ -495,6 +497,19 @@ class MessageBubble extends StatelessWidget {
                             ],
                           ),
                         ),
+                        if (channelFooter != null) ...[
+                          Padding(
+                            padding: const EdgeInsets.only(top: 5),
+                            child: Divider(
+                              height: 1,
+                              color: textColor.withValues(alpha: 0.12),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: channelFooter!,
+                          ),
+                        ],
                       ],
                     ),
                   ),
