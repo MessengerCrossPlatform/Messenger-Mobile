@@ -18,6 +18,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../models/chat.dart';
+import '../../models/chat_member.dart';
 import '../../models/message.dart';
 import '../../models/message_reaction.dart';
 import '../../models/message_removal.dart';
@@ -62,6 +63,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Chat? _chat;
   final List<Message> _messages = <Message>[];
+  final Map<int, ChatMember> _groupMembers = <int, ChatMember>{};
+  int? _groupMembersChatId;
   Message? _pinnedMessage;
   final GlobalKey _pinnedAnchorKey = GlobalKey();
 
@@ -195,6 +198,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       }
       if (found != null) {
         setState(() => _chat = found);
+        if (found.isGroup) {
+          unawaited(_loadGroupMembers(found.id));
+        } else {
+          _groupMembersChatId = null;
+          _groupMembers.clear();
+        }
         _app.updateChatLocal(found);
         return;
       }
@@ -211,6 +220,23 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       _closeMissingChat();
     } on ApiException {
       // Сеть недоступна — остаёмся с тем, что уже знаем из списка чатов.
+    }
+  }
+
+  Future<void> _loadGroupMembers(int chatId) async {
+    if (_groupMembersChatId == chatId) return;
+    _groupMembersChatId = chatId;
+    try {
+      final members = await _api.getChatMembers(chatId);
+      if (!mounted || _chat?.id != chatId) return;
+      setState(() {
+        _groupMembers
+          ..clear()
+          ..addEntries(members.map((member) => MapEntry(member.id, member)));
+      });
+    } catch (_) {
+      // Аватарки не должны влиять на загрузку и работу переписки.
+      if (_groupMembersChatId == chatId) _groupMembersChatId = null;
     }
   }
 
@@ -2319,6 +2345,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           senderId: message.senderId,
           previousSenderId: older?.senderId,
         );
+        // ListView.reverse: index 0 is the newest (bottom) message.
+        // Show the avatar only beside the bottom message in each sender run.
+        final newer = index > 0
+            ? _messages[_messages.length - index]
+            : null;
+        final showAvatar =
+            _isGroup && !mine && (newer == null || newer.senderId != message.senderId);
         final canReact = _canReactMessage(message);
 
         return KeyedSubtree(
@@ -2336,6 +2369,15 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   message: message,
                   isMine: mine,
                   showSender: showSender,
+                  leadingAvatar: showAvatar
+                      ? AppAvatar(
+                          name: message.senderNickname ?? 'Пользователь',
+                          imageUrl: _api.mediaUrl(
+                            _groupMembers[message.senderId]?.avatarUrl,
+                          ),
+                          size: 28,
+                        )
+                      : null,
                   showStatus: mine && !_isFavorites && !_isChannel,
                   isChannel: _isChannel,
                   selectionMode: _selectionMode,

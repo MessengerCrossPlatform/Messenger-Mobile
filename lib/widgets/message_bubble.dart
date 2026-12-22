@@ -49,6 +49,7 @@ class MessageBubble extends StatelessWidget {
   /// Нажатие на галочки — список прочитавших.
   final VoidCallback? onStatusTap;
   final Widget? channelFooter;
+  final Widget? leadingAvatar;
 
   const MessageBubble({
     super.key,
@@ -75,6 +76,7 @@ class MessageBubble extends StatelessWidget {
     this.onDoubleTap,
     this.onStatusTap,
     this.channelFooter,
+    this.leadingAvatar,
   });
 
   @override
@@ -139,6 +141,12 @@ class MessageBubble extends StatelessWidget {
               color: selected ? scheme.primary : secondaryColor,
             ),
             const SizedBox(width: 7),
+          ],
+          if (leadingAvatar != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: leadingAvatar!,
+            ),
           ],
           Flexible(
             child: ConstrainedBox(
