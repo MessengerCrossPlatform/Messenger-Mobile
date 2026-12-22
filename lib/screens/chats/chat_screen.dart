@@ -2371,32 +2371,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   onImageTap: _selectionMode
                       ? (_) => _toggleSelected(message)
                       : (index) => _openImage(message, index),
+                  channelFooter:
+                      _isChannel && !message.isDeleted && !_selectionMode
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            onPressed: () => _openComments(message),
+                            icon: const Icon(
+                              Icons.mode_comment_outlined,
+                              size: 16,
+                            ),
+                            label: Text(
+                              message.commentsCount > 0
+                                  ? 'Комментарии · ${message.commentsCount}'
+                                  : 'Комментарии',
+                            ),
+                            style: TextButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 2,
+                              ),
+                              minimumSize: const Size(0, 30),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                        )
+                      : null,
                 ),
               ),
-              if (_isChannel && !message.isDeleted && !_selectionMode)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Padding(
-                    padding: const EdgeInsets.only(left: 8, top: 1, bottom: 3),
-                    child: TextButton.icon(
-                      onPressed: () => _openComments(message),
-                      icon: const Icon(Icons.mode_comment_outlined, size: 16),
-                      label: Text(
-                        message.commentsCount > 0
-                            ? 'Комментарии · ${message.commentsCount}'
-                            : 'Комментарии',
-                      ),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 2,
-                        ),
-                        minimumSize: const Size(0, 30),
-                      ),
-                    ),
-                  ),
-                ),
             ],
           ),
         );
