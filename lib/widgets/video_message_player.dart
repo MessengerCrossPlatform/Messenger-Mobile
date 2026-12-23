@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/media_playback.dart';
+import '../core/messenger_audio.dart';
 
 class VideoMessagePlayer extends StatefulWidget {
   final String url;

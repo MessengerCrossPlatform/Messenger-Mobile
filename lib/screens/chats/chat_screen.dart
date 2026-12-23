@@ -1785,10 +1785,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   /// Полные ссылки на все фото сообщения в том же порядке, что и в пузыре.
   List<String> _mediaUrls(Message message) {
+    final albumImages = message.mediaItems
+        .where((item) => item.type == 'image')
+        .map((item) => _api.mediaUrl(item.url))
+        .whereType<String>()
+        .toList(growable: false);
+    if (albumImages.isNotEmpty) return albumImages;
     return message.mediaUrls
         .map(_api.mediaUrl)
         .whereType<String>()
         .toList(growable: false);
+  }
+
+  List<MessageMediaItem> _resolvedMediaItems(Message message) {
+    return message.mediaItems.map((item) => MessageMediaItem(
+      type: item.type,
+      url: _api.mediaUrl(item.url) ?? item.url,
+      thumbnailUrl: item.thumbnailUrl == null
+          ? null
+          : _api.mediaUrl(item.thumbnailUrl),
+      name: item.name,
+      size: item.size,
+    )).toList(growable: false);
   }
 
   void _openImage(Message message, int index) {
@@ -2385,6 +2403,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   selectionMode: _selectionMode,
                   selected: _selected.contains(message.id),
                   imageUrls: _mediaUrls(message),
+                  mediaItems: _resolvedMediaItems(message),
                   audioUrl: _api.mediaUrl(message.audioUrl),
                   videoNoteUrl: _api.mediaUrl(message.videoNoteUrl),
                   videoUrl: _api.mediaUrl(message.videoUrl),

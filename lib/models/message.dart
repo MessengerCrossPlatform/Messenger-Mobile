@@ -1,6 +1,32 @@
 import 'json_utils.dart';
 import 'message_reaction.dart';
 
+class MessageMediaItem {
+  final String type;
+  final String url;
+  final String? thumbnailUrl;
+  final String? name;
+  final int? size;
+
+  const MessageMediaItem({
+    required this.type,
+    required this.url,
+    this.thumbnailUrl,
+    this.name,
+    this.size,
+  });
+
+  factory MessageMediaItem.fromJson(Map<String, dynamic> json) {
+    return MessageMediaItem(
+      type: jsonString(json['type']) ?? 'image',
+      url: jsonString(json['url']) ?? '',
+      thumbnailUrl: jsonString(json['thumbnail_url']),
+      name: jsonString(json['name']),
+      size: jsonInt(json['size']),
+    );
+  }
+}
+
 class Message {
   final int id;
   final int chatId;
@@ -11,6 +37,7 @@ class Message {
 
   /// Все картинки сообщения. У старых записей сервер присылает только mediaUrl.
   final List<String> mediaUrls;
+  final List<MessageMediaItem> mediaItems;
 
   /// Голосовое сообщение: ссылка на запись и длительность в секундах.
   final String? audioUrl;
@@ -54,6 +81,7 @@ class Message {
     this.text,
     this.mediaUrl,
     this.mediaUrls = const <String>[],
+    this.mediaItems = const <MessageMediaItem>[],
     this.audioUrl,
     this.audioDuration,
     this.videoNoteUrl,
@@ -90,6 +118,7 @@ class Message {
       text: jsonString(json['text']),
       mediaUrl: jsonString(json['media_url']),
       mediaUrls: _parseMediaUrls(json),
+      mediaItems: _parseMediaItems(json['media_items']),
       audioUrl: jsonString(json['audio_url']),
       audioDuration: jsonInt(json['audio_duration']),
       videoNoteUrl: jsonString(json['video_note_url']),
@@ -117,6 +146,15 @@ class Message {
           ? const <MessageReaction>[]
           : MessageReaction.parse(json['reactions']),
     );
+  }
+
+  static List<MessageMediaItem> _parseMediaItems(dynamic raw) {
+    if (raw is! List) return const <MessageMediaItem>[];
+    return raw
+        .whereType<Map>()
+        .map((item) => MessageMediaItem.fromJson(Map<String, dynamic>.from(item)))
+        .where((item) => item.url.isNotEmpty)
+        .toList(growable: false);
   }
 
   /// Список картинок: новый сервер присылает media_urls, старый — media_url.
@@ -164,6 +202,7 @@ class Message {
     String? text,
     String? mediaUrl,
     List<String>? mediaUrls,
+    List<MessageMediaItem>? mediaItems,
     String? audioUrl,
     int? audioDuration,
     String? videoNoteUrl,
@@ -193,6 +232,7 @@ class Message {
       text: text ?? this.text,
       mediaUrl: mediaUrl ?? this.mediaUrl,
       mediaUrls: mediaUrls ?? this.mediaUrls,
+      mediaItems: mediaItems ?? this.mediaItems,
       audioUrl: audioUrl ?? this.audioUrl,
       audioDuration: audioDuration ?? this.audioDuration,
       videoNoteUrl: videoNoteUrl ?? this.videoNoteUrl,

@@ -26,7 +26,7 @@ class MessengerAudio extends BaseAudioHandler with SeekHandler {
       config: const AudioServiceConfig(
         androidNotificationChannelId: 'com.messenger.audio',
         androidNotificationChannelName: 'Воспроизведение',
-        androidNotificationOngoing: true,
+        androidNotificationOngoing: false,
         androidStopForegroundOnPause: false,
       ),
     );
