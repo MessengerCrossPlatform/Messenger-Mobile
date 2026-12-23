@@ -20,6 +20,7 @@ class MessageBubble extends StatelessWidget {
 
   /// Полные ссылки на все картинки сообщения по порядку.
   final List<String> imageUrls;
+  final List<MessageMediaItem> mediaItems;
 
   /// Полная ссылка на голосовое сообщение, если оно есть.
   final String? audioUrl;
@@ -61,6 +62,7 @@ class MessageBubble extends StatelessWidget {
     this.selectionMode = false,
     this.selected = false,
     this.imageUrls = const <String>[],
+    this.mediaItems = const <MessageMediaItem>[],
     this.audioUrl,
     this.videoNoteUrl,
     this.videoUrl,
@@ -99,7 +101,8 @@ class MessageBubble extends StatelessWidget {
       bottomRight: Radius.circular(isMine ? radiusValue * 0.3 : radiusValue),
     );
 
-    final hasImage = imageUrls.isNotEmpty && !message.isDeleted;
+    final hasMixedMedia = mediaItems.isNotEmpty && !message.isDeleted;
+    final hasImage = (imageUrls.isNotEmpty || hasMixedMedia) && !message.isDeleted;
     final hasAudio =
         audioUrl != null && audioUrl!.isNotEmpty && !message.isDeleted;
     final hasVideoNote =
@@ -290,6 +293,15 @@ class MessageBubble extends StatelessWidget {
                               ],
                             ),
                           ),
+                        if (hasMixedMedia)
+                          _MixedMediaGrid(
+                            items: mediaItems,
+                            messageId: message.id,
+                            textColor: textColor,
+                            dark: dark,
+                            onImageTap: selectionMode ? null : onImageTap,
+                          )
+                        else ...[
                         if (hasImage && imageUrls.length == 1)
                           GestureDetector(
                             onTap: selectionMode
@@ -317,6 +329,8 @@ class MessageBubble extends StatelessWidget {
                                 ? (_) => onTap?.call()
                                 : onImageTap,
                           ),
+
+                        ],
                         if (hasVideoNote)
                           Padding(
                             padding: EdgeInsets.fromLTRB(
@@ -594,6 +608,66 @@ class _MessageMediaGrid extends StatelessWidget {
       },
     );
   }
+}
+
+class _MixedMediaGrid extends StatelessWidget {
+  final List<MessageMediaItem> items;
+  final int messageId;
+  final Color textColor;
+  final bool dark;
+  final ValueChanged<int>? onImageTap;
+  const _MixedMediaGrid({required this.items, required this.messageId, required this.textColor, required this.dark, this.onImageTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      const gap = 3.0;
+      final columns = items.length == 1 ? 1 : (items.length == 2 || items.length == 4 ? 2 : 3);
+      final width = clampDouble(constraints.maxWidth, 0, 300);
+      final cell = (width - gap * (columns - 1)) / columns;
+      return SizedBox(width: width, child: Wrap(spacing: gap, runSpacing: gap,
+        children: List.generate(items.length, (index) {
+          final item = items[index];
+          final imageIndex = items.take(index).where((entry) => entry.type == 'image').length;
+          final itemWidth = items.length == 5 && index == 4 ? cell * 2 + gap : cell;
+          return SizedBox(width: itemWidth, height: cell, child: ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: item.type == 'video'
+              ? Stack(fit: StackFit.expand, children: [
+                  if (item.thumbnailUrl != null) Image.network(item.thumbnailUrl!, fit: BoxFit.cover)
+                  else const ColoredBox(color: Color(0xFF262B38)),
+                  const Center(child: Icon(Icons.play_circle_fill_rounded, color: Colors.white, size: 38)),
+                  Material(color: Colors.transparent, child: InkWell(
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) =>
+                      _AlbumVideoScreen(url: item.url, thumbnailUrl: item.thumbnailUrl, name: item.name ?? 'Видео'))),
+                  )),
+                ])
+              : GestureDetector(
+                  onTap: onImageTap == null ? null : () => onImageTap!(imageIndex),
+                  child: _MessageImage(url: item.url, textColor: textColor, dark: dark, width: itemWidth, height: cell),
+                ),
+          ));
+        }),
+      ));
+    });
+  }
+}
+
+class _AlbumVideoScreen extends StatelessWidget {
+  final String url;
+  final String? thumbnailUrl;
+  final String name;
+  const _AlbumVideoScreen({required this.url, required this.thumbnailUrl, required this.name});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(name)),
+    body: Center(child: VideoMessagePlayer(
+      url: url, thumbnailUrl: thumbnailUrl, name: name,
+      textColor: Theme.of(context).colorScheme.onSurface,
+      secondaryColor: Theme.of(context).colorScheme.onSurfaceVariant,
+      accentColor: Theme.of(context).colorScheme.primary,
+    )),
+  );
 }
 
 class _MessageImage extends StatelessWidget {
