@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -45,11 +46,13 @@ class Session extends ChangeNotifier {
   static const String _kQuickReaction = 'messenger_quick_reaction';
   static const String _kNavOrder = 'messenger_nav_order';
   static const String _kAccounts = 'messenger_accounts';
+  static const String _kDeviceId = 'messenger_device_id';
 
   SharedPreferences? _prefs;
   List<SavedAccount> _accounts = <SavedAccount>[];
 
   String _baseUrl = defaultBaseUrl;
+  String _deviceId = '';
   int? _userId;
   String _username = '';
   String _nickname = '';
@@ -68,6 +71,7 @@ class Session extends ChangeNotifier {
   List<String> _navOrder = List<String>.of(defaultNavOrder);
 
   String get baseUrl => _baseUrl;
+  String get deviceId => _deviceId;
   int? get userId => _userId;
   String get username => _username;
   String get nickname => _nickname;
@@ -129,6 +133,11 @@ class Session extends ChangeNotifier {
   Future<void> load() async {
     final prefs = await SharedPreferences.getInstance();
     _prefs = prefs;
+    _deviceId = prefs.getString(_kDeviceId) ?? '';
+    if (_deviceId.isEmpty) {
+      _deviceId = _newDeviceId();
+      await prefs.setString(_kDeviceId, _deviceId);
+    }
 
     final storedBase = prefs.getString(_kBaseUrl);
     if (storedBase != null && storedBase.trim().isNotEmpty) {
@@ -222,6 +231,15 @@ class Session extends ChangeNotifier {
       value = value.substring(0, value.length - 1);
     }
     return value;
+  }
+
+  static String _newDeviceId() {
+    final random = Random.secure();
+    final bytes = List<int>.generate(16, (_) => random.nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final hex = bytes.map((value) => value.toRadixString(16).padLeft(2, '0')).join();
+    return '${hex.substring(0, 8)}-${hex.substring(8, 12)}-${hex.substring(12, 16)}-${hex.substring(16, 20)}-${hex.substring(20)}';
   }
 
   static String? _emptyToNull(String? value) =>

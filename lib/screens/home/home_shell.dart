@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../core/api_client.dart';
 import '../../core/app_state.dart';
 import '../../core/push_service.dart';
 import '../../core/session.dart';
@@ -8,7 +9,7 @@ import '../../core/theme.dart';
 import '../../core/update_service.dart';
 import '../../widgets/empty_state.dart';
 import '../chats/chats_screen.dart';
-import '../contacts/contacts_screen.dart';
+import '../statistics/statistics_screen.dart';
 import '../settings/settings_screen.dart';
 
 class HomeShell extends StatefulWidget {
@@ -19,8 +20,8 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
-  final GlobalKey<ContactsScreenState> _contactsKey =
-      GlobalKey<ContactsScreenState>();
+  final GlobalKey<StatisticsScreenState> _statisticsKey =
+      GlobalKey<StatisticsScreenState>();
   final GlobalKey<SettingsScreenState> _settingsKey =
       GlobalKey<SettingsScreenState>();
 
@@ -35,12 +36,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<AppState>().refreshAll();
+      _registerDevice();
       context.read<UpdateService>().check();
       // Разрешение на уведомления спрашиваем после первого кадра, когда
       // Activity уже точно готова показать системный диалог.
       context.read<PushService>().syncRegistration();
       context.read<PushService>().flushPending();
     });
+  }
+
+  Future<void> _registerDevice() async {
+    final session = context.read<Session>();
+    if (!session.isLoggedIn || session.deviceId.isEmpty) return;
+    try {
+      await context.read<ApiClient>().registerStatsDevice(session.deviceId);
+    } catch (_) {
+      // Statistics must not interfere with normal app startup.
+    }
   }
 
   @override
@@ -57,8 +69,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     appState.refreshAll();
     context.read<UpdateService>().check();
     context.read<PushService>().syncRegistration();
+    _registerDevice();
     if (_selectedTab == Session.navContacts) {
-      _contactsKey.currentState?.refresh();
+      _statisticsKey.currentState?.refresh();
     }
     if (_selectedTab == Session.navSettings) {
       _settingsKey.currentState?.refresh();
@@ -71,13 +84,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     final tab = order[index];
     if (_selectedTab == tab) return;
     setState(() => _selectedTab = tab);
-    if (tab == Session.navContacts) _contactsKey.currentState?.refresh();
+    if (tab == Session.navContacts) _statisticsKey.currentState?.refresh();
     if (tab == Session.navSettings) _settingsKey.currentState?.refresh();
   }
 
   Widget _buildTab(String tab) {
     if (tab == Session.navContacts) {
-      return ContactsScreen(key: _contactsKey);
+      return StatisticsScreen(key: _statisticsKey);
     }
     if (tab == Session.navSettings) {
       return SettingsScreen(key: _settingsKey);
@@ -92,9 +105,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   ) {
     if (tab == Session.navContacts) {
       return const NavigationDestination(
-        icon: Icon(Icons.people_outline_rounded),
-        selectedIcon: Icon(Icons.people_rounded),
-        label: 'Контакты',
+        icon: Icon(Icons.query_stats_outlined),
+        selectedIcon: Icon(Icons.query_stats_rounded),
+        label: 'Статистика',
       );
     }
     if (tab == Session.navSettings) {

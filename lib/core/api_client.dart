@@ -380,6 +380,21 @@ class ApiClient {
   }
 
   // ==========================================
+  // Статистика
+
+  Future<void> registerStatsDevice(String deviceId) async {
+    await _requestJson(
+      'POST',
+      '/api/stats/device',
+      body: {'device_id': deviceId, 'platform': 'mobile'},
+    );
+  }
+
+  Future<Map<String, dynamic>> getStats() async {
+    final data = await _requestJson('GET', '/api/stats');
+    return Map<String, dynamic>.from(data as Map);
+  }
+
   // Контакты
   // ==========================================
 
