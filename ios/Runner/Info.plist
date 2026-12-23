@@ -16,6 +16,7 @@
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>remote-notification</string>
+		<string>audio</string>
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Разрешение нужно, чтобы сохранять изображения из чатов в галерею устройства.</string>

@@ -8,9 +8,11 @@ import 'core/push_service.dart';
 import 'core/realtime.dart';
 import 'core/session.dart';
 import 'core/update_service.dart';
+import 'core/messenger_audio.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await MessengerAudio.initialize();
 
   final session = Session();
   await session.load();

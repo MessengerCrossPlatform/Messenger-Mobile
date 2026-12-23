@@ -59,6 +59,8 @@ class _VideoMessagePlayerState extends State<VideoMessagePlayer> {
         return;
       }
       await MediaPlayback.request(this, _pauseFromOther);
+      await current.setVolume(0);
+      await MessengerAudio.instance?.playMedia(widget.url, widget.name, 'Видео');
       await current.play();
       return;
     }

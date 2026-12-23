@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../core/media_playback.dart';
+import '../core/messenger_audio.dart';
 
 /// Круглый плеер видеосообщения.
 ///
@@ -44,8 +45,10 @@ class _VideoNotePlayerState extends State<VideoNotePlayer> {
 
   Future<void> _pauseFromOther() async {
     final controller = _controller;
-    if (controller == null || !controller.value.isPlaying) return;
-    await controller.pause();
+    if (controller != null && controller.value.isPlaying) {
+      await controller.pause();
+    }
+    await MessengerAudio.instance?.pause();
     if (!mounted) return;
     setState(() {});
   }
@@ -59,6 +62,7 @@ class _VideoNotePlayerState extends State<VideoNotePlayer> {
     try {
       await controller.initialize();
       await controller.setLooping(true);
+      await controller.setVolume(0);
       controller.addListener(_onTick);
       if (!mounted) {
         await controller.dispose();
@@ -100,12 +104,19 @@ class _VideoNotePlayerState extends State<VideoNotePlayer> {
 
     if (controller.value.isPlaying) {
       await controller.pause();
+      await MessengerAudio.instance?.pause();
       if (mounted) setState(() {});
       return;
     }
 
     await MediaPlayback.request(this, _pauseFromOther);
     try {
+      await MessengerAudio.instance?.playMedia(
+        widget.url,
+        'Видеосообщение',
+        'Видеосообщение',
+      );
+      await controller.setVolume(0);
       await controller.play();
     } catch (_) {
       MediaPlayback.release(this);
@@ -121,7 +132,8 @@ class _VideoNotePlayerState extends State<VideoNotePlayer> {
     final controller = _controller;
     if (controller == null) return;
     setState(() => _muted = !_muted);
-    controller.setVolume(_muted ? 0 : 1);
+    controller.setVolume(0);
+    MessengerAudio.instance?.player.setVolume(_muted ? 0 : 1);
   }
 
   String _format(Duration value) {

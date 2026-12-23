@@ -6,6 +6,7 @@ import 'core/app_keys.dart';
 import 'core/designs.dart';
 import 'core/session.dart';
 import 'core/theme.dart';
+import 'widgets/global_mini_player.dart';
 import 'screens/auth/auth_screen.dart';
 import 'screens/banned_screen.dart';
 import 'screens/home/home_shell.dart';
@@ -48,9 +49,16 @@ class MessengerApp extends StatelessWidget {
         );
         return MediaQuery(
           data: scaled,
-          child: _DesignBackdrop(
-            style: style,
-            child: child ?? const SizedBox.shrink(),
+          child: Column(
+            children: [
+              const GlobalMiniPlayer(),
+              Expanded(
+                child: _DesignBackdrop(
+                  style: style,
+                  child: child ?? const SizedBox.shrink(),
+                ),
+              ),
+            ],
           ),
         );
       },
