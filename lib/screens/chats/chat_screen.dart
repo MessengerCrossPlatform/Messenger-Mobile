@@ -2377,7 +2377,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           ),
                           size: 28,
                         )
-                      : null,
+                      : (_isGroup && !mine
+                            ? const SizedBox(width: 28)
+                            : null),
                   showStatus: mine && !_isFavorites && !_isChannel,
                   isChannel: _isChannel,
                   selectionMode: _selectionMode,
