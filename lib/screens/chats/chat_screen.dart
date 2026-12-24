@@ -2678,6 +2678,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _buildChannelBar() {
     final chat = _chat;
     final subscribed = chat?.isSubscribed ?? false;
+    final muted = chat?.isMuted ?? false;
     final subtle = AppTheme.subtleText(context);
 
     return Container(
@@ -2710,7 +2711,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 2),
                     Text(
                       subscribed
-                          ? 'Посты публикует владелец канала'
+                          ? (muted
+                              ? 'Уведомления о новых постах выключены'
+                              : 'Уведомления о новых постах включены')
                           : 'Подпишитесь, чтобы канал был в списке чатов',
                       style: TextStyle(fontSize: 11.5, color: subtle),
                     ),
@@ -2719,14 +2722,20 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
               const SizedBox(width: 10),
               FilledButton.tonal(
-                onPressed: _subscribing ? null : _toggleSubscribe,
-                child: _subscribing
+                onPressed: subscribed
+                    ? (_muting ? null : _toggleMute)
+                    : (_subscribing ? null : _toggleSubscribe),
+                child: (subscribed ? _muting : _subscribing)
                     ? const SizedBox(
                         width: 18,
                         height: 18,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : Text(subscribed ? 'Отписаться' : 'Подписаться'),
+                    : Text(
+                        subscribed
+                            ? (muted ? 'Вернуть звук' : 'Убрать звук')
+                            : 'Подписаться',
+                      ),
               ),
             ],
           ),
