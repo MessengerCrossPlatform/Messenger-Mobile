@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.22",
-      "versionDate": "2026-12-24T13:23:03Z",
-      "versionDescription": "Обновление Messenger 1.1.22 (build 25): fix: import cupertino route for chat navigation",
+      "version": "1.1.23",
+      "versionDate": "2026-12-24T21:24:55Z",
+      "versionDescription": "Обновление Messenger 1.1.23 (build 26): fix: keep early dart analysis focused on errors",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 12229719,
+      "size": 12234402,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
