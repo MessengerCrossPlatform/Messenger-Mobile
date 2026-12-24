@@ -10,7 +10,6 @@ import '../../core/utils.dart';
 import '../../models/chat.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
-import '../../widgets/thin_divider.dart';
 import 'channel_members_screen.dart';
 import '../profile/peer_profile_screen.dart';
 
