@@ -128,6 +128,28 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
     }
   }
 
+  Future<void> _deleteChannel() async {
+    final ok = await confirmAction(
+      context,
+      title: 'Удалить канал?',
+      message: 'Канал, публикации и список подписчиков будут удалены без возможности восстановления.',
+      confirmLabel: 'Удалить канал',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    try {
+      await _api.deleteChannel(_chat.id);
+      if (!mounted) return;
+      _app.removeChatLocal(_chat.id);
+      _app.refreshChats(immediate: true);
+      Navigator.of(context).pop(true);
+      showAppSnack(context, 'Канал удалён');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
   Future<void> _toggleSubscription() async {
     if (_subscribing) return;
     setState(() => _subscribing = true);
@@ -347,12 +369,33 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
                   _chat.isSubscribed ? 'Отписаться от канала' : 'Подписаться',
                 ),
               )
-            else
+            else ...[
               OutlinedButton.icon(
                 onPressed: _uploadAvatar,
                 icon: const Icon(Icons.image_outlined),
                 label: const Text('Изменить аватар канала'),
               ),
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => ChannelMembersScreen(chat: _chat),
+                    ),
+                  );
+                  if (mounted) _refresh();
+                },
+                icon: const Icon(Icons.people_outline_rounded),
+                label: const Text('Управление подписчиками'),
+              ),
+              const SizedBox(height: 10),
+              TextButton.icon(
+                onPressed: _deleteChannel,
+                style: TextButton.styleFrom(foregroundColor: scheme.error),
+                icon: const Icon(Icons.delete_outline_rounded),
+                label: const Text('Удалить канал'),
+              ),
+            ],
             if (!_isOwner) ...[
               const SizedBox(height: 10),
               Text(
