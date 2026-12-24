@@ -322,6 +322,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Светлый строгий стиль: крупный шрифт, тонкие линии, лента сообщений.',
     forcedBrightness: Brightness.light,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'light',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.swatch(
         key: 'accent',
         label: 'Акцент',
@@ -341,6 +350,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Яркие цвета, толстые обводки и жёсткие тени.',
     forcedBrightness: Brightness.light,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'light',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.swatch(
         key: 'accent',
         label: 'Свои сообщения и кнопки',
@@ -393,6 +411,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Серые объёмные окна и синие заголовки, как в мессенджерах нулевых.',
     forcedBrightness: Brightness.light,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'light',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.swatch(
         key: 'titlebar',
         label: 'Заголовки окон',
@@ -413,6 +440,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Светлый и спокойный: много воздуха, мягкие тени.',
     forcedBrightness: Brightness.light,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'light',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.swatch(
         key: 'accent',
         label: 'Акцент',

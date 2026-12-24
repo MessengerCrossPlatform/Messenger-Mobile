@@ -2180,7 +2180,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _buildMessagesArea(String? wallpaper) {
     final list = _buildMessageList();
     final style = AppTheme.styleOf(context);
-    final dim = context.watch<Session>().wallpaperDim;
+    final session = context.watch<Session>();
+    final designBackground = session.currentDesignOptions['chatBackground'];
+    final lightWallpaper = session.design.forcedBrightness == null
+        ? session.isLightTheme
+        : designBackground != 'dark';
+    final backgroundAsset = lightWallpaper ? 'bg-white.png' : 'bg.png';
+    final dim = lightWallpaper ? 0.0 : session.wallpaperDim;
     return Stack(
       fit: StackFit.expand,
       children: [
@@ -2189,14 +2195,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             wallpaper,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => Image.asset(
-              'bg.png',
+              backgroundAsset,
               fit: BoxFit.cover,
               errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
             ),
           )
         else
           Image.asset(
-            'bg.png',
+            backgroundAsset,
             fit: BoxFit.cover,
             errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
           ),

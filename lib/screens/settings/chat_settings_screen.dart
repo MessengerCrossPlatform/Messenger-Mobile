@@ -72,6 +72,11 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
     final subtle = AppTheme.subtleText(context);
     final wallpaper = _api.mediaUrl(session.wallpaperUrl);
     final forced = session.design.forcedBrightness;
+    final designBackground = session.currentDesignOptions['chatBackground'];
+    final lightWallpaper = forced == null
+        ? session.isLightTheme
+        : designBackground != 'dark';
+    final backgroundAsset = lightWallpaper ? 'bg-white.png' : 'bg.png';
 
     return Scaffold(
       appBar: AppBar(title: const Text('Настройки чатов')),
@@ -92,7 +97,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                       ? 'Применяется сразу ко всем экранам.'
                       : 'Дизайн «${session.design.name}» использует '
                             '${forced == Brightness.dark ? 'тёмную' : 'светлую'} '
-                            'тему. Выберите «Классику», чтобы переключать вручную.',
+                            'тему. Светлый или тёмный фон переписки можно выбрать в настройках дизайна.',
                   style: TextStyle(fontSize: 12, height: 1.4, color: subtle),
                 ),
                 if (forced == null) ...[
@@ -133,8 +138,8 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'Фон области сообщений. Файл хранится на сервере, '
-                  'поэтому обои доступны на всех устройствах.',
+                  'Фон области сообщений. Светлая или тёмная тема выбирает соответствующие стандартные обои. '
+                  'Загруженные вами обои имеют приоритет.',
                   style: TextStyle(fontSize: 12, height: 1.4, color: subtle),
                 ),
                 const SizedBox(height: 12),
@@ -143,17 +148,18 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
                     child: wallpaper == null
-                        ? Image.asset('bg.png', fit: BoxFit.cover)
+                        ? Image.asset(backgroundAsset, fit: BoxFit.cover)
                         : Image.network(
                             wallpaper,
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => Image.asset(
-                              'bg.png',
+                              backgroundAsset,
                               fit: BoxFit.cover,
                             ),
                           ),
                   ),
                 ),
+                if (!lightWallpaper) ...[
                 const SizedBox(height: 14),
                 Row(
                   children: [
@@ -182,6 +188,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   'Настройка применяется ко всем чатам и сохраняется на устройстве.',
                   style: TextStyle(fontSize: 11.5, height: 1.35, color: subtle),
                 ),
+                ],
                 const SizedBox(height: 12),
                 Row(
                   children: [
