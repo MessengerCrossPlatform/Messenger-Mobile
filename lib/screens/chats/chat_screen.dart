@@ -606,23 +606,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (id == null) return;
 
     final index = _messages.indexWhere((message) => message.id == id);
-    if (index < 0) {
-      if (_pinnedMessage?.id == id) {
-        setState(() => _pinnedMessage = null);
-      }
-      return;
-    }
-
-    if (event['removed'] == true) {
-      setState(() {
-        _messages.removeAt(index);
-        if (_pinnedMessage?.id == id) _pinnedMessage = null;
-      });
-      return;
-    }
-    final stub = Message.fromJson(event);
     setState(() {
-      _messages[index] = stub;
+      for (var messageIndex = 0; messageIndex < _messages.length; messageIndex++) {
+        if (_messages[messageIndex].replyToId == id) {
+          _messages[messageIndex] = _messages[messageIndex].copyWith(clearReply: true);
+        }
+      }
+      if (index >= 0) _messages.removeAt(index);
       if (_pinnedMessage?.id == id) _pinnedMessage = null;
     });
   }
@@ -1626,10 +1616,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       context,
       title: ids.length == 1 ? 'Удалить сообщение?' : 'Удалить сообщения?',
       message: ids.length == 1
-          ? 'В чате останется заглушка «Сообщение удалено». '
-                'Из «Избранного» копия исчезнет совсем.'
-          : 'Выбранные сообщения будут удалены. '
-                'В чате останутся заглушки, из «Избранного» копии исчезнут.',
+          ? 'Сообщение и все его вложения будут безвозвратно удалены.'
+          : 'Выбранные сообщения и все их вложения будут безвозвратно удалены.',
       confirmLabel: 'Удалить',
       destructive: true,
     );
@@ -1655,12 +1643,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   void _applyRemovals(List<MessageRemoval> removals) {
     for (final removal in removals) {
-      final index = _messages.indexWhere((message) => message.id == removal.id);
-      if (removal.removed || removal.message == null) {
-        if (index >= 0) _messages.removeAt(index);
-      } else if (index >= 0) {
-        _messages[index] = removal.message!;
+      for (var index = 0; index < _messages.length; index++) {
+        if (_messages[index].replyToId == removal.id) {
+          _messages[index] = _messages[index].copyWith(clearReply: true);
+        }
       }
+      _messages.removeWhere((message) => message.id == removal.id);
     }
   }
 

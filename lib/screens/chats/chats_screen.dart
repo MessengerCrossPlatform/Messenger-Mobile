@@ -189,8 +189,9 @@ class _ChatsScreenState extends State<ChatsScreen> {
         return AlertDialog(
           title: const Text('Удалить чат?'),
           content: Text(
-            '«${chat.title}» исчезнет из списка, но история сохранится. '
-            'Новые сообщения вернут чат обратно.',
+            chat.isPrivate
+                ? '«${chat.title}»: вся переписка и вложения будут безвозвратно удалены у обоих участников. Аккаунты останутся.'
+                : '«${chat.title}» будет скрыт из вашего списка.',
           ),
           actions: [
             TextButton(

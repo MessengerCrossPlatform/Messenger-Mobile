@@ -188,7 +188,7 @@ class Message {
       (replyToText != null && replyToText!.isNotEmpty);
 
   String get quoteText {
-    if (isDeleted) return 'Сообщение удалено';
+    if (isDeleted) return '';
     final text = replyToText;
     if (text != null && text.isNotEmpty) return text;
     if (hasVideoNote || hasVideo) return '📹 Видео';
@@ -223,6 +223,7 @@ class Message {
     int? commentsCount,
     List<MessageReaction>? reactions,
     String? replyToText,
+    bool clearReply = false,
   }) {
     return Message(
       id: id,
@@ -245,9 +246,9 @@ class Message {
       musicName: musicName ?? this.musicName,
       musicSize: musicSize ?? this.musicSize,
       createdAt: createdAt,
-      replyToId: replyToId,
-      replyToNickname: replyToNickname,
-      replyToText: replyToText ?? this.replyToText,
+      replyToId: clearReply ? null : replyToId,
+      replyToNickname: clearReply ? null : replyToNickname,
+      replyToText: clearReply ? null : (replyToText ?? this.replyToText),
       editedAt: editedAt ?? this.editedAt,
       forwardedFromNickname: forwardedFromNickname,
       isDeleted: isDeleted ?? this.isDeleted,

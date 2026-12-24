@@ -569,7 +569,7 @@ class ApiClient {
     await _requestJson('DELETE', '/api/chats/$chatId/mute');
   }
 
-  /// Убирает чат из списка. Новое сообщение вернёт его обратно.
+  /// Безвозвратно удаляет личный диалог у обоих участников; группы скрывает локально.
   Future<void> deleteChat(int chatId) async {
     await _requestJson('DELETE', '/api/chats/$chatId');
   }
