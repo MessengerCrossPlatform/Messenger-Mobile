@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:record/record.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../../core/api_client.dart';
 import '../../core/app_state.dart';
@@ -29,6 +30,7 @@ import '../../widgets/empty_state.dart';
 import '../../widgets/message_bubble.dart';
 import '../../widgets/message_readers_sheet.dart';
 import '../../widgets/message_reactions_sheet.dart';
+import '../../widgets/media_picker_sheet.dart';
 import '../../widgets/reaction_choice.dart';
 import '../../widgets/swipe_to_reply.dart';
 import '../viewer/image_viewer_screen.dart';
@@ -80,7 +82,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Message? _replyingTo;
   Message? _editing;
   // Фото, выбранные для следующего сообщения (до 10)
-  final List<LocalImage> _attachments = <LocalImage>[];
+  final List<LocalAttachment> _attachments = <LocalAttachment>[];
   bool _sending = false;
   bool _uploading = false;
   bool _deleting = false;
@@ -693,7 +695,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     _inputFocus.requestFocus();
   }
 
-  void _setAttachments(List<LocalImage> images) {
+  void _setAttachments(List<LocalAttachment> images) {
     setState(() {
       _attachments
         ..clear()
@@ -714,7 +716,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_sending || !_canPost) return;
     final text = _input.text.trim();
     final editing = _editing;
-    final attachments = List<LocalImage>.from(_attachments);
+    final attachments = List<LocalAttachment>.from(_attachments);
     if (text.isEmpty && attachments.isEmpty && !(editing?.hasImage ?? false)) {
       return;
     }
@@ -732,10 +734,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         });
         _restoreDraft();
       } else if (attachments.isNotEmpty) {
-        // Несколько фото уходят одним сообщением, подпись — из поля ввода
-        final message = await _api.uploadImages(
+        final message = await _api.uploadMediaAlbum(
           widget.chatId,
           attachments.map((item) => item.upload).toList(),
+          attachments.map((item) => item.type).toList(),
+          attachments.where((item) => item.type == 'video').map((item) => item.thumbnail!).toList(),
           caption: text.isEmpty ? null : text,
           replyToId: _replyingTo?.id,
         );
@@ -1002,67 +1005,71 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _pickAndSendImage() async {
-    if (_sending || _uploading || !_canPost) return;
-
-    // В режиме правки скрепка сразу заменяет картинку сообщения.
-    final editing = _editing;
-    if (editing != null) {
-      await _replaceEditingImage(editing);
-      return;
-    }
-
-    final room = maxComposerImages - _attachments.length;
-    if (room <= 0) {
-      showAppSnack(
-        context,
-        'Можно прикрепить не больше $maxComposerImages фото',
-        error: true,
-      );
-      return;
-    }
-
-    try {
-      setState(() => _uploading = true);
-      final picked = await pickImagesForUpload(limit: room);
-      if (!mounted || picked.isEmpty) return;
-      _setAttachments([..._attachments, ...picked.take(room)]);
-    } on ImagePickException catch (error) {
-      if (!mounted) return;
-      showAppSnack(context, error.message, error: true);
-    } finally {
-      if (mounted) setState(() => _uploading = false);
+  Future<void> _openAttachmentPicker() async {
+    if (_sending || _uploading || !_canPost || _recording || _recordStarting || _editing != null) return;
+    final result = await showModalBottomSheet<MediaPickerResult>(
+      context: context, useSafeArea: true, isScrollControlled: true,
+      backgroundColor: AppTheme.surfaceCard(context),
+      builder: (_) => const MediaPickerSheet(),
+    );
+    if (!mounted || result == null) return;
+    switch (result.kind) {
+      case MediaPickerResultKind.cameraImage: await _captureImage(); break;
+      case MediaPickerResultKind.cameraVideo: await _captureVideo(); break;
+      case MediaPickerResultKind.gallery: await _addGalleryAssets(result.assets); break;
+      case MediaPickerResultKind.music: await _pickAndSendMusic(); break;
     }
   }
 
-  Future<void> _pickAndSendVideo() async {
-    if (_sending || _uploading || !_canPost || _editing != null) return;
+  Future<void> _captureImage() async {
+    if (_attachments.length >= maxComposerImages) { showAppSnack(context, 'Можно прикрепить не больше 10 файлов', error: true); return; }
     try {
       setState(() => _uploading = true);
-      final picked = await pickVideoForUpload();
-      if (picked == null || !mounted) return;
-      final message = await _api.uploadVideo(
-        widget.chatId,
-        picked.video,
-        picked.thumbnail,
-        caption: _input.text.trim().isEmpty ? null : _input.text.trim(),
-        replyToId: _replyingTo?.id,
-      );
-      _rt.markSeen(message.id);
-      if (!mounted) return;
-      setState(() {
-        _addMessage(message);
-        _replyingTo = null;
-        _input.clear();
-        _sendEnabled = false;
-      });
-      unawaited(_app.clearDraft(widget.chatId));
-      _scrollToBottom();
+      final image = await pickCameraImageForUpload();
+      if (image == null || !mounted) return;
+      _setAttachments([..._attachments, LocalAttachment.fromImage(image)]);
+    } on ImagePickException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } finally { if (mounted) setState(() => _uploading = false); }
+  }
+
+  Future<void> _captureVideo() async {
+    if (_attachments.length >= maxComposerImages) { showAppSnack(context, 'Можно прикрепить не больше 10 файлов', error: true); return; }
+    try {
+      setState(() => _uploading = true);
+      final video = await pickCameraVideoForUpload();
+      if (video == null || !mounted) return;
+      _setAttachments([..._attachments, LocalAttachment.fromVideo(video)]);
     } on MediaPickException catch (error) {
       if (mounted) showAppSnack(context, error.message, error: true);
-    } on ApiException catch (error) {
+    } finally { if (mounted) setState(() => _uploading = false); }
+  }
+
+  Future<void> _addGalleryAssets(List<AssetEntity> assets) async {
+    if (assets.isEmpty) return;
+    final room = maxComposerImages - _attachments.length;
+    if (room <= 0) { showAppSnack(context, 'Можно прикрепить не больше 10 файлов', error: true); return; }
+    try {
+      setState(() => _uploading = true);
+      final added = <LocalAttachment>[];
+      for (final asset in assets.take(room)) {
+        final file = await asset.file;
+        if (file == null) continue;
+        if (asset.type == AssetType.image) {
+          added.add(LocalAttachment.fromImage(await prepareGalleryImage(file)));
+        } else if (asset.type == AssetType.video) {
+          added.add(LocalAttachment.fromVideo(await prepareVideoFile(file, asset.title)));
+        }
+      }
+      if (!mounted || added.isEmpty) return;
+      _setAttachments([..._attachments, ...added]);
+      if (assets.length > room && mounted) showAppSnack(context, 'Добавлено $room файлов: общий лимит — 10');
+    } on MediaPickException catch (error) {
       if (mounted) showAppSnack(context, error.message, error: true);
+    } catch (_) {
+      if (mounted) showAppSnack(context, 'Не удалось обработать выбранные файлы', error: true);
     } finally {
+      try { await PhotoManager.clearFileCache(); } catch (_) {}
       if (mounted) setState(() => _uploading = false);
     }
   }
@@ -1096,46 +1103,6 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
-  }
-
-  Future<void> _openAttachmentPicker() async {
-    if (_sending || _uploading || !_canPost || _recording || _recordStarting) return;
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      backgroundColor: AppTheme.surfaceCard(context),
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.photo_library_outlined),
-                title: const Text('Фотографии'),
-                onTap: () => Navigator.pop(sheetContext, 'photo'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.videocam_outlined),
-                title: const Text('Видео'),
-                subtitle: const Text('С превью и воспроизведением в чате'),
-                onTap: () => Navigator.pop(sheetContext, 'video'),
-              ),
-              ListTile(
-                leading: const Icon(Icons.music_note_rounded),
-                title: const Text('Музыка'),
-                subtitle: const Text('Аудиофайлы до 500 МБ'),
-                onTap: () => Navigator.pop(sheetContext, 'music'),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    if (choice == 'photo') await _pickAndSendImage();
-    if (choice == 'video') await _pickAndSendVideo();
-    if (choice == 'music') await _pickAndSendMusic();
   }
 
   Future<void> _replaceEditingImage(Message editing) async {
@@ -1178,13 +1145,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (_sending || _uploading) return;
 
     final current = _attachments[index];
+    if (current.image == null) return;
     final edited = await Navigator.of(context).push<UploadData>(
-      MaterialPageRoute(builder: (_) => PhotoEditorScreen(image: current)),
+      MaterialPageRoute(builder: (_) => PhotoEditorScreen(image: current.image!)),
     );
     if (edited == null || !mounted) return;
 
     final next = [..._attachments];
-    next[index] = current.withUpload(edited);
+    next[index] = current.withImageUpload(edited);
     _setAttachments(next);
   }
 
@@ -2543,9 +2511,9 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             _buildComposerBanner(),
             if (_attachments.isNotEmpty)
               ComposerAttachmentsPreview(
-                images: _attachments,
+                attachments: _attachments,
                 busy: _sending || _uploading,
-                onAdd: _pickAndSendImage,
+                onAdd: _openAttachmentPicker,
                 onRemove: _removeAttachment,
                 onEdit: _editAttachment,
                 onClear: _clearAttachments,

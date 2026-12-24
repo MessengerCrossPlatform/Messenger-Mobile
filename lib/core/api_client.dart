@@ -165,6 +165,7 @@ class ApiClient {
     Map<String, String> fields = const {},
     UploadData? file,
     List<UploadData> files = const <UploadData>[],
+    List<UploadData> thumbnails = const <UploadData>[],
     bool auth = true,
     Duration timeout = const Duration(seconds: 60),
   }) async {
@@ -185,17 +186,13 @@ class ApiClient {
           ),
         );
       }
-      for (final item in files) {
-        request.files.add(
-          http.MultipartFile.fromBytes(
-            files.length == 1 && path == '/api/messages/video'
-                ? 'thumbnail'
-                : 'files',
-            item.bytes,
-            filename: item.filename,
-            contentType: MediaType.parse(item.mimeType),
-          ),
-        );
+      for (var index = 0; index < files.length; index++) {
+        final item = files[index];
+        final field = path == '/api/messages/video' && index == 0 ? 'file' : 'files';
+        request.files.add(http.MultipartFile.fromBytes(field, item.bytes, filename: item.filename, contentType: MediaType.parse(item.mimeType)));
+      }
+      for (final item in thumbnails) {
+        request.files.add(http.MultipartFile.fromBytes(path == '/api/messages/video' ? 'thumbnail' : 'thumbnails', item.bytes, filename: item.filename, contentType: MediaType.parse(item.mimeType)));
       }
       final streamed = await _client.send(request).timeout(timeout);
       final bytes = await streamed.stream.toBytes();
@@ -707,6 +704,16 @@ class ApiClient {
     return Message.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
+  /// Sends up to ten images and videos as one ordered album message.
+  Future<Message> uploadMediaAlbum(int chatId, List<UploadData> files, List<String> mediaTypes, List<UploadData> thumbnails, {String? caption, int? replyToId}) async {
+    if (files.isEmpty || files.length > 10 || files.length != mediaTypes.length) throw const ApiException('Можно прикрепить от 1 до 10 фото и видео');
+    final fields = <String, String>{'chat_id': '$chatId', 'media_types': jsonEncode(mediaTypes)};
+    if (caption != null && caption.trim().isNotEmpty) fields['caption'] = caption.trim();
+    if (replyToId != null) fields['reply_to_id'] = '$replyToId';
+    final data = await _requestMultipart('POST', '/api/messages/media-album', fields: fields, files: files, thumbnails: thumbnails, timeout: const Duration(minutes: 15));
+    return Message.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
   /// Обычный музыкальный файл (до 500 МБ).
   Future<Message> uploadMusic(
     int chatId,
@@ -747,7 +754,7 @@ class ApiClient {
       '/api/messages/video',
       fields: fields,
       file: file,
-      files: <UploadData>[thumbnail],
+      thumbnails: <UploadData>[thumbnail],
       timeout: const Duration(minutes: 15),
     );
     return Message.fromJson(Map<String, dynamic>.from(data as Map));

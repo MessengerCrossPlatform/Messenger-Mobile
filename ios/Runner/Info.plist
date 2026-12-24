@@ -25,7 +25,7 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Микрофон нужен для записи голосовых сообщений и видеосообщений в чатах.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Камера нужна для записи видеосообщений-кружков в чатах.</string>
+	<string>Камера нужна для съёмки и отправки фотографий и видео в чатах, а также видеосообщений-кружков.</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

@@ -29,6 +29,16 @@ class LocalImage {
 ///
 /// Лимиты совпадают с серверными: 5 МБ для сообщений и аватарок, 10 МБ
 /// для обоев. Фото предварительно сжимаются, чтобы не упираться в лимит.
+Future<LocalImage?> pickCameraImageForUpload() async {
+  try {
+    final picked = await ImagePicker().pickImage(source: ImageSource.camera, maxWidth: 2400, imageQuality: 88);
+    if (picked == null) return null;
+    return LocalImage(path: picked.path, upload: await _toUpload(picked, 5 * 1024 * 1024));
+  } catch (_) {
+    throw const ImagePickException('Не удалось сделать фотографию');
+  }
+}
+
 Future<UploadData?> pickImageForUpload({
   int maxBytes = 5 * 1024 * 1024,
   double maxWidth = 2400,
