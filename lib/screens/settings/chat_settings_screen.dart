@@ -143,28 +143,44 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
                   child: AspectRatio(
                     aspectRatio: 16 / 9,
                     child: wallpaper == null
-                        ? Container(
-                            color: AppTheme.inputFill(context),
-                            alignment: Alignment.center,
-                            child: Text(
-                              'Обои не выбраны — используется фон дизайна',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 12.5, color: subtle),
-                            ),
-                          )
+                        ? Image.asset('bg.png', fit: BoxFit.cover)
                         : Image.network(
                             wallpaper,
                             fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(
-                              color: AppTheme.inputFill(context),
-                              alignment: Alignment.center,
-                              child: Text(
-                                'Не удалось загрузить обои',
-                                style: TextStyle(fontSize: 12.5, color: subtle),
-                              ),
+                            errorBuilder: (_, _, _) => Image.asset(
+                              'bg.png',
+                              fit: BoxFit.cover,
                             ),
                           ),
                   ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Затемнение обоев',
+                        style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w500),
+                      ),
+                    ),
+                    Text(
+                      '${(session.wallpaperDim * 100).round()}%',
+                      style: TextStyle(fontSize: 12, color: subtle),
+                    ),
+                  ],
+                ),
+                Slider(
+                  value: session.wallpaperDim,
+                  min: 0,
+                  max: 0.8,
+                  divisions: 16,
+                  label: '${(session.wallpaperDim * 100).round()}%',
+                  onChanged: session.setWallpaperDim,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Настройка применяется ко всем чатам и сохраняется на устройстве.',
+                  style: TextStyle(fontSize: 11.5, height: 1.35, color: subtle),
                 ),
                 const SizedBox(height: 12),
                 Row(

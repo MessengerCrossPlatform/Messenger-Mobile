@@ -38,6 +38,7 @@ class Session extends ChangeNotifier {
   static const String _kAvatar = 'messenger_avatar';
   static const String _kTheme = 'messenger_theme';
   static const String _kWallpaper = 'messenger_wallpaper';
+  static const String _kWallpaperDim = 'messenger_wallpaper_dim';
   static const String _kDesign = 'messenger_design';
   static const String _kDesignOptions = 'messenger_design_options';
   static const String _kScale = 'messenger_ui_scale';
@@ -59,6 +60,7 @@ class Session extends ChangeNotifier {
   String? _avatarUrl;
   String _theme = 'dark';
   String? _wallpaperUrl;
+  double _wallpaperDim = 0.25;
   String _design = 'classic';
   Map<String, Map<String, dynamic>> _designOptions =
       <String, Map<String, dynamic>>{};
@@ -78,6 +80,7 @@ class Session extends ChangeNotifier {
   String? get avatarUrl => _avatarUrl;
   String get theme => _theme;
   String? get wallpaperUrl => _wallpaperUrl;
+  double get wallpaperDim => _wallpaperDim;
   String get designId => _design;
   DesignSpec get design => designById(_design);
   int get uiScalePercent => _uiScalePercent;
@@ -169,6 +172,7 @@ class Session extends ChangeNotifier {
     await prefs.remove('messenger_token');
     _theme = prefs.getString(_kTheme) == 'light' ? 'light' : 'dark';
     _wallpaperUrl = _emptyToNull(prefs.getString(_kWallpaper));
+    _wallpaperDim = (prefs.getDouble(_kWallpaperDim) ?? 0.25).clamp(0.0, 0.8).toDouble();
     _design = designById(prefs.getString(_kDesign) ?? 'classic').id;
     _designOptions = _decodeDesignOptions(prefs.getString(_kDesignOptions));
     _uiScalePercent = (prefs.getInt(_kScale) ?? 100).clamp(85, 150).toInt();
@@ -458,6 +462,12 @@ class Session extends ChangeNotifier {
     } else {
       await _prefs?.setString(_kWallpaper, _wallpaperUrl!);
     }
+    notifyListeners();
+  }
+
+  Future<void> setWallpaperDim(double value) async {
+    _wallpaperDim = value.clamp(0.0, 0.8).toDouble();
+    await _prefs?.setDouble(_kWallpaperDim, _wallpaperDim);
     notifyListeners();
   }
 

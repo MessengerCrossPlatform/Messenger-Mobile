@@ -2180,24 +2180,28 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   Widget _buildMessagesArea(String? wallpaper) {
     final list = _buildMessageList();
     final style = AppTheme.styleOf(context);
-    if (wallpaper == null) {
-      return ChatBackground(style: style, child: list);
-    }
-    final dark = AppTheme.isDark(context);
-    final tint = style.chatTint > 0 ? style.chatTint : 0.55;
+    final dim = context.watch<Session>().wallpaperDim;
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.network(
-          wallpaper,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
-        ),
-        ColoredBox(
-          color: dark
-              ? Colors.black.withValues(alpha: tint)
-              : Colors.white.withValues(alpha: 0.55),
-        ),
+        if (wallpaper != null)
+          Image.network(
+            wallpaper,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => Image.asset(
+              'bg.png',
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
+            ),
+          )
+        else
+          Image.asset(
+            'bg.png',
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => ColoredBox(color: style.chatBackground),
+          ),
+        if (dim > 0)
+          ColoredBox(color: Colors.black.withValues(alpha: dim)),
         Positioned.fill(child: list),
       ],
     );
