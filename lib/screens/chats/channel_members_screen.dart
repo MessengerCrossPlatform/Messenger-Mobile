@@ -11,6 +11,7 @@ import '../../models/chat.dart';
 import '../../models/chat_member.dart';
 import '../../models/user.dart';
 import '../../widgets/person_tile.dart';
+import '../../widgets/empty_state.dart';
 import '../profile/peer_profile_screen.dart';
 
 class ChannelMembersScreen extends StatefulWidget {
