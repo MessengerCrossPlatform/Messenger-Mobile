@@ -41,7 +41,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
 
   Future<void> _openChat(Chat chat) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      CupertinoPageRoute(
         builder: (_) => ChatScreen(chatId: chat.id, initialChat: chat),
       ),
     );
@@ -57,7 +57,7 @@ class _ChatsScreenState extends State<ChatsScreen> {
     appState.refreshChats(immediate: true);
     if (chat != null) {
       await Navigator.of(context).push(
-        MaterialPageRoute(
+        CupertinoPageRoute(
           builder: (_) => ChatScreen(chatId: chat.id, initialChat: chat),
         ),
       );
