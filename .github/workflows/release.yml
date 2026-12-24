@@ -66,6 +66,9 @@ jobs:
       - name: Зависимости
         run: flutter pub get
 
+      - name: Быстрая проверка Dart-кода и импортов
+        run: dart analyze
+
       - name: Сгенерировать иконки Android и iOS
         run: dart run flutter_launcher_icons
 
