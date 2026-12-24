@@ -66,6 +66,9 @@ jobs:
       - name: Зависимости
         run: flutter pub get
 
+      - name: Сгенерировать иконки Android и iOS
+        run: dart run flutter_launcher_icons
+
       - name: Версия сборки
         id: version
         run: python3 tool/ci/next_version.py >> "$GITHUB_OUTPUT"
@@ -101,6 +104,9 @@ jobs:
 
       - name: Зависимости
         run: flutter pub get
+
+      - name: Сгенерировать иконки Android и iOS
+        run: dart run flutter_launcher_icons
 
       - name: Версия сборки
         id: version
