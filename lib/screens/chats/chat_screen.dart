@@ -207,6 +207,14 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         _app.updateChatLocal(found);
         return;
       }
+      // Личный чат может быть скрыт самим пользователем и поэтому
+      // отсутствовать в общем списке. Если экран открыт через профиль
+      // собеседника, initialChat уже содержит данные для повторного входа.
+      if (widget.initialChat != null &&
+          !widget.initialChat!.isGroup &&
+          !widget.initialChat!.isChannel) {
+        return;
+      }
       if (widget.chatId > 0) {
         try {
           final channel = await _api.getChannel(widget.chatId);
