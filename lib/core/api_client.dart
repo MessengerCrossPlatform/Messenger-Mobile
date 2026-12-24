@@ -352,6 +352,17 @@ class ApiClient {
     return map['url'] as String? ?? '';
   }
 
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    await _requestJson(
+      'POST',
+      '/api/account/change-password',
+      body: {
+        'current_password': currentPassword,
+        'new_password': newPassword,
+      },
+    );
+  }
+
   Future<void> deleteAccount(String password) async {
     await _requestJson(
       'POST',

@@ -15,6 +15,7 @@ import '../auth/auth_screen.dart';
 import 'chat_settings_screen.dart';
 import 'customization_screen.dart';
 import 'delete_account_screen.dart';
+import 'change_password_screen.dart';
 import 'design_settings_screen.dart';
 import 'edit_profile_screen.dart';
 import '../profile/photo_viewer_screen.dart';
@@ -237,6 +238,12 @@ class SettingsScreenState extends State<SettingsScreen> {
               ],
             ),
       onTap: active ? null : () => _switchAccount(account),
+    );
+  }
+
+  Future<void> _changePassword() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const ChangePasswordScreen()),
     );
   }
 
@@ -559,6 +566,15 @@ class SettingsScreenState extends State<SettingsScreen> {
             _SettingsCard(
               child: Column(
                 children: [
+                  ListTile(
+                    leading: const Icon(Icons.lock_reset_rounded),
+                    title: const Text(
+                      'Изменить пароль',
+                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                    onTap: _changePassword,
+                  ),
+                  const ThinDivider(),
                   ListTile(
                     leading: Icon(Icons.logout_rounded, color: scheme.error),
                     title: Text(
