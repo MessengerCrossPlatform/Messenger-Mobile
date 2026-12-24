@@ -11,6 +11,7 @@ import '../../models/chat.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
+import 'channel_members_screen.dart';
 
 /// Информация о канале: название, аватар, подписчики и подписка.
 ///
