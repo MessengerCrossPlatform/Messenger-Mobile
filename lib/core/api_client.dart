@@ -529,6 +529,28 @@ class ApiClient {
     return Chat.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
+  Future<void> deleteChannel(int chatId) async {
+    await _requestJson('DELETE', '/api/chats/channels/$chatId');
+  }
+
+  Future<List<ChatMember>> getChannelMembers(int chatId) async {
+    final data = await _requestJson('GET', '/api/chats/channels/$chatId/members');
+    return _list(data).map(ChatMember.fromJson).toList();
+  }
+
+  Future<ChatMember> addChannelMember(int chatId, int userId) async {
+    final data = await _requestJson(
+      'POST',
+      '/api/chats/channels/$chatId/members',
+      body: {'user_id': userId},
+    );
+    return ChatMember.fromJson(Map<String, dynamic>.from(data as Map));
+  }
+
+  Future<void> removeChannelMember(int chatId, int userId) async {
+    await _requestJson('DELETE', '/api/chats/channels/$chatId/members/$userId');
+  }
+
   /// Закрепление чата: личная настройка, порядок меняется только у меня.
   Future<void> pinChat(int chatId) async {
     await _requestJson('POST', '/api/chats/$chatId/pin');
