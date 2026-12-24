@@ -274,6 +274,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Глубокий графит, один яркий акцент и мягкие пузыри.',
     forcedBrightness: Brightness.dark,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'dark',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.swatch(
         key: 'accent',
         label: 'Акцент',
@@ -293,6 +302,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Стеклянные панели с размытием поверх цветного градиента.',
     forcedBrightness: Brightness.dark,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'dark',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.choice(
         key: 'gradient',
         label: 'Градиент фона',
@@ -387,6 +405,15 @@ const List<DesignSpec> kDesigns = [
     hint: 'Моноширинный шрифт и светящийся текст старого монитора.',
     forcedBrightness: Brightness.dark,
     options: [
+      DesignOption.choice(
+        key: 'chatBackground',
+        label: 'Фон переписки',
+        defaultChoice: 'dark',
+        choices: [
+          DesignChoice(id: 'light', label: 'Светлый', color: '#F4F4F4'),
+          DesignChoice(id: 'dark', label: 'Тёмный', color: '#17191F'),
+        ],
+      ),
       DesignOption.choice(
         key: 'phosphor',
         label: 'Цвет люминофора',
