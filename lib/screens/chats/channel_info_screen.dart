@@ -12,6 +12,7 @@ import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import 'channel_members_screen.dart';
+import '../profile/peer_profile_screen.dart';
 
 /// Информация о канале: название, аватар, подписчики и подписка.
 ///
@@ -149,6 +150,19 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
       if (!mounted) return;
       showAppSnack(context, error.message, error: true);
     }
+  }
+
+  void _openOwnerProfile() {
+    final ownerId = _chat.ownerId;
+    if (ownerId == null) return;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => PeerProfileScreen(
+          userId: ownerId,
+          fallbackName: _isOwner ? 'Ваш аккаунт' : 'Владелец канала',
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleSubscription() async {
@@ -320,32 +334,18 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
                 color: AppTheme.surfaceCard(context),
                 borderRadius: BorderRadius.circular(18),
               ),
-              child: Column(
-                children: [
-                  const _InfoRow(
-                    icon: Icons.campaign_outlined,
-                    label: 'Тип',
-                    value: 'Публичный канал',
-                  ),
-                  const ThinDivider(),
-                  _InfoRow(
-                    icon: Icons.person_outline_rounded,
-                    label: 'Владелец',
-                    value: _isOwner
-                        ? 'Вы'
-                        : (_chat.ownerId == null
-                            ? 'Неизвестно'
-                            : 'Пользователь #${_chat.ownerId}'),
-                  ),
-                  const ThinDivider(),
-                  _InfoRow(
-                    icon: Icons.visibility_outlined,
-                    label: 'Публикации',
-                    value: _isOwner
-                        ? 'Вы можете публиковать посты'
-                        : 'Публиковать посты может только владелец',
-                  ),
-                ],
+              child: InkWell(
+                onTap: _chat.ownerId == null ? null : _openOwnerProfile,
+                borderRadius: BorderRadius.circular(18),
+                child: _InfoRow(
+                  icon: Icons.person_outline_rounded,
+                  label: 'Владелец',
+                  value: _isOwner
+                      ? 'Ваш аккаунт'
+                      : (_chat.ownerId == null
+                          ? 'Неизвестно'
+                          : 'Открыть аккаунт'),
+                ),
               ),
             ),
             const SizedBox(height: 18),
@@ -397,16 +397,7 @@ class _ChannelInfoScreenState extends State<ChannelInfoScreen> {
                 label: const Text('Удалить канал'),
               ),
             ],
-            if (!_isOwner) ...[
-              const SizedBox(height: 10),
-              Text(
-                _chat.isSubscribed
-                    ? 'Вы получаете новые посты канала в списке чатов.'
-                    : 'Канал доступен для чтения и без подписки.',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12, height: 1.4, color: subtle),
-              ),
-            ],
+
           ],
         ),
       ),
