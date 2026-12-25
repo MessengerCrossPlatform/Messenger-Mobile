@@ -420,6 +420,10 @@ class ApiClient {
     return User.fromJson(Map<String, dynamic>.from(data as Map));
   }
 
+  Future<void> removeContact(int userId) async {
+    await _requestJson('DELETE', '/api/contacts/$userId');
+  }
+
   Future<List<Map<String, dynamic>>> getBlocks() async {
     final data = await _requestJson('GET', '/api/blocks');
     return _list(data).map((item) => Map<String, dynamic>.from(item as Map)).toList();

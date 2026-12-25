@@ -6,8 +6,10 @@ import '../../core/app_state.dart';
 import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
+import '../../models/chat.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
+import '../chats/chat_screen.dart';
 import 'photo_viewer_screen.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
@@ -39,10 +41,14 @@ class PeerProfileScreen extends StatefulWidget {
 class _PeerProfileScreenState extends State<PeerProfileScreen> {
   User? _user;
   bool _loading = true;
-  bool _addingContact = false;
+  bool _contactBusy = false;
   bool _isBlocked = false;
   bool _blocking = false;
   bool _isContact = false;
+  bool _isMuted = false;
+  bool _openingChat = false;
+  bool _muting = false;
+  int? _privateChatId;
   String? _error;
 
   @override
@@ -61,14 +67,34 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
       final api = context.read<ApiClient>();
       final user = await api.getUser(widget.userId);
       var blocked = false;
+      var isContact = widget.isContact;
+      var muted = false;
+      int? privateChatId;
       try {
         final blocks = await api.getBlocks();
         blocked = blocks.any((item) => (item['user_id'] as num?)?.toInt() == widget.userId);
+      } catch (_) {}
+      try {
+        final contacts = await api.getContacts();
+        isContact = contacts.any((item) => item.id == widget.userId);
+      } catch (_) {}
+      try {
+        final chats = await api.getChats();
+        for (final chat in chats) {
+          if (chat.isPrivate && chat.peerId == widget.userId) {
+            privateChatId = chat.id;
+            muted = chat.isMuted;
+            break;
+          }
+        }
       } catch (_) {}
       if (!mounted) return;
       setState(() {
         _user = user;
         _isBlocked = blocked;
+        _isContact = isContact;
+        _isMuted = muted;
+        _privateChatId = privateChatId;
         _loading = false;
       });
     } on ApiException catch (error) {
@@ -82,20 +108,112 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
 
   Future<void> _addContact() async {
     final username = _user?.usernameWithoutAt ?? widget.fallbackUsername;
-    if (username == null || username.isEmpty || _addingContact) return;
-    setState(() => _addingContact = true);
+    if (username == null || username.isEmpty || _contactBusy) return;
+    setState(() => _contactBusy = true);
     try {
       await context.read<ApiClient>().addContact(username);
       if (!mounted) return;
       setState(() {
         _isContact = true;
-        _addingContact = false;
+        _contactBusy = false;
       });
       context.read<AppState>().refreshChats(immediate: true);
       showAppSnack(context, 'Контакт добавлен');
     } on ApiException catch (error) {
       if (!mounted) return;
-      setState(() => _addingContact = false);
+      setState(() => _contactBusy = false);
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<void> _removeContact() async {
+    if (_contactBusy) return;
+    setState(() => _contactBusy = true);
+    try {
+      await context.read<ApiClient>().removeContact(widget.userId);
+      if (!mounted) return;
+      setState(() {
+        _isContact = false;
+        _contactBusy = false;
+      });
+      context.read<AppState>().refreshChats(immediate: true);
+      showAppSnack(context, 'Контакт удалён');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _contactBusy = false);
+      showAppSnack(context, error.message, error: true);
+    }
+  }
+
+  Future<Chat> _getOrCreatePrivateChat() async {
+    final cachedId = _privateChatId;
+    if (cachedId != null) {
+      final chats = await context.read<ApiClient>().getChats();
+      for (final chat in chats) {
+        if (chat.id == cachedId && chat.isPrivate && chat.peerId == widget.userId) {
+          return chat;
+        }
+      }
+    }
+
+    final api = context.read<ApiClient>();
+    final chats = await api.getChats();
+    for (final chat in chats) {
+      if (chat.isPrivate && chat.peerId == widget.userId) {
+        _privateChatId = chat.id;
+        return chat;
+      }
+    }
+
+    final username = _user?.usernameWithoutAt ?? widget.fallbackUsername;
+    if (username == null || username.isEmpty) {
+      throw const ApiException('Не удалось определить имя пользователя');
+    }
+    final chat = await api.createChat(username);
+    _privateChatId = chat.id;
+    return chat;
+  }
+
+  Future<void> _openChat() async {
+    if (_openingChat) return;
+    setState(() => _openingChat = true);
+    try {
+      final chat = await _getOrCreatePrivateChat();
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(chatId: chat.id, initialChat: chat),
+        ),
+      );
+    } on ApiException catch (error) {
+      if (mounted) showAppSnack(context, error.message, error: true);
+    } finally {
+      if (mounted) setState(() => _openingChat = false);
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    if (_muting) return;
+    setState(() => _muting = true);
+    try {
+      final api = context.read<ApiClient>();
+      final chat = await _getOrCreatePrivateChat();
+      if (_isMuted) {
+        await api.unmuteChat(chat.id);
+      } else {
+        await api.muteChat(chat.id);
+      }
+      if (!mounted) return;
+      setState(() {
+        _isMuted = !_isMuted;
+        _privateChatId = chat.id;
+        _muting = false;
+      });
+      context.read<AppState>().refreshChats(immediate: true);
+      showAppSnack(context, _isMuted ? 'Уведомления отключены' : 'Звук уведомлений включён');
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      setState(() => _muting = false);
       showAppSnack(context, error.message, error: true);
     }
   }
@@ -227,6 +345,40 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
                           ],
                         ),
                       ],
+                      if (!isMe) ...[
+                        const SizedBox(height: 22),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FilledButton.icon(
+                                onPressed: _openingChat ? null : _openChat,
+                                icon: _openingChat
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : const Icon(Icons.chat_bubble_outline_rounded),
+                                label: const Text('Чат'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: _muting ? null : _toggleMute,
+                                icon: _muting
+                                    ? const SizedBox(
+                                        width: 18,
+                                        height: 18,
+                                        child: CircularProgressIndicator(strokeWidth: 2),
+                                      )
+                                    : Icon(_isMuted ? Icons.notifications_active_outlined : Icons.notifications_off_outlined),
+                                label: Text(_isMuted ? 'Включить звук' : 'Убрать звук'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                       const SizedBox(height: 22),
                       Container(
                         decoration: BoxDecoration(
@@ -265,26 +417,23 @@ class _PeerProfileScreenState extends State<PeerProfileScreen> {
                       ),
                       if (!isMe) ...[
                         const SizedBox(height: 18),
-                        FilledButton.icon(
-                          onPressed: _isContact || _addingContact
+                        OutlinedButton.icon(
+                          onPressed: _contactBusy
                               ? null
-                              : _addContact,
-                          icon: _addingContact
+                              : (_isContact ? _removeContact : _addContact),
+                          icon: _contactBusy
                               ? const SizedBox(
                                   width: 18,
                                   height: 18,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Colors.white,
-                                  ),
+                                  child: CircularProgressIndicator(strokeWidth: 2),
                                 )
                               : Icon(
                                   _isContact
-                                      ? Icons.how_to_reg_rounded
+                                      ? Icons.person_remove_alt_1_rounded
                                       : Icons.person_add_alt_1_rounded,
                                 ),
                           label: Text(
-                            _isContact ? 'Уже в контактах' : 'Добавить в контакты',
+                            _isContact ? 'Удалить из контактов' : 'Добавить в контакты',
                           ),
                         ),
                         const SizedBox(height: 10),
