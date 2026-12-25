@@ -7,12 +7,12 @@
       "name": "Messenger",
       "bundleIdentifier": "com.andrey.messenger",
       "developerName": "Andrey Volodin",
-      "version": "1.1.23",
-      "versionDate": "2026-12-24T21:24:55Z",
-      "versionDescription": "Обновление Messenger 1.1.23 (build 26): fix: keep early dart analysis focused on errors",
+      "version": "1.1.24",
+      "versionDate": "2026-12-25T00:45:15Z",
+      "versionDescription": "Обновление Messenger 1.1.24 (build 27): fix: open user profiles from people list",
       "downloadURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/messenger.ipa",
       "localizedDescription": "Мессенджер для iOS: чаты, группы, каналы и избранное.",
-      "size": 12234402,
+      "size": 12651290,
       "iconURL": "https://raw.githubusercontent.com/MessengerCrossPlatform/Messenger-Mobile/main/icon.png"
     }
   ]
