@@ -12,6 +12,7 @@ import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/person_tile.dart';
+import '../profile/peer_profile_screen.dart';
 
 class NewChatScreen extends StatefulWidget {
   const NewChatScreen({super.key});
@@ -150,14 +151,16 @@ class _NewChatScreenState extends State<NewChatScreen>
     if (_openingUserId != null) return;
     setState(() => _openingUserId = user.id);
     try {
-      final chat = await context
-          .read<ApiClient>()
-          .createChat(user.usernameWithoutAt);
-      if (!mounted) return;
-      Navigator.of(context).pop(chat);
-    } on ApiException catch (error) {
-      if (!mounted) return;
-      showAppSnack(context, error.message, error: true);
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => PeerProfileScreen(
+            userId: user.id,
+            fallbackName: user.nickname,
+            fallbackUsername: user.username,
+            fallbackAvatar: user.avatarUrl,
+          ),
+        ),
+      );
     } finally {
       if (mounted) setState(() => _openingUserId = null);
     }
