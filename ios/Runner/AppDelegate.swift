@@ -1,10 +1,16 @@
 import AVFoundation
+import Photos
+import MobileCoreServices
 import Flutter
 import UIKit
 
+
 @main
-@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
   private var videoToolsChannel: FlutterMethodChannel?
+  private var systemCameraChannel: FlutterMethodChannel?
+  private var cameraPicker: UIImagePickerController?
+  private var cameraResult: FlutterResult?
 
   override func application(
     _ application: UIApplication,
@@ -60,6 +66,121 @@ import UIKit
       }
     }
     videoToolsChannel = channel
+
+    let cameraChannel = FlutterMethodChannel(
+      name: "messenger/system_camera",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    cameraChannel.setMethodCallHandler { [weak self] call, result in
+      guard call.method == "openSystemCamera" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      self?.presentSystemCamera(result: result)
+    }
+    systemCameraChannel = cameraChannel
+  }
+
+
+  private func presentSystemCamera(result: @escaping FlutterResult) {
+    guard UIImagePickerController.isSourceTypeAvailable(.camera) else {
+      result(FlutterError(code: "camera_unavailable", message: "Камера недоступна", details: nil))
+      return
+    }
+    guard cameraPicker == nil else {
+      result(FlutterError(code: "camera_busy", message: "Камера уже открыта", details: nil))
+      return
+    }
+    let picker = UIImagePickerController()
+    picker.sourceType = .camera
+    picker.mediaTypes = UIImagePickerController.availableMediaTypes(for: .camera) ?? [kUTTypeImage as String]
+    picker.cameraCaptureMode = .photo
+    picker.delegate = self
+    cameraPicker = picker
+    cameraResult = result
+    guard let presenter = window?.rootViewController else {
+      cameraPicker = nil
+      cameraResult = nil
+      result(FlutterError(code: "camera_unavailable", message: "Не удалось открыть камеру", details: nil))
+      return
+    }
+    var top = presenter
+    while let presented = top.presentedViewController { top = presented }
+    top.present(picker, animated: true)
+  }
+
+  private func finishCamera(result: Any?) {
+    let callback = cameraResult
+    cameraResult = nil
+    cameraPicker = nil
+    callback?(result)
+  }
+
+  private func saveCapturedMedia(info: [UIImagePickerController.InfoKey: Any]) {
+    if let videoURL = info[.mediaURL] as? URL {
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+        guard let self else { return }
+        guard status == .authorized || status == .limited else {
+          DispatchQueue.main.async {
+            self.finishCamera(result: FlutterError(
+              code: "photo_library_permission",
+              message: "Разрешите сохранение видео в Фото",
+              details: nil
+            ))
+          }
+          return
+        }
+        PHPhotoLibrary.shared().performChanges({
+          PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: videoURL)
+        }) { success, error in
+          DispatchQueue.main.async {
+            self.finishCamera(result: success ? true : FlutterError(
+              code: "save_failed",
+              message: error?.localizedDescription ?? "Не удалось сохранить видео",
+              details: nil
+            ))
+          }
+        }
+      }
+    } else if let image = info[.originalImage] as? UIImage {
+      PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+        guard let self else { return }
+        guard status == .authorized || status == .limited else {
+          DispatchQueue.main.async {
+            self.finishCamera(result: FlutterError(
+              code: "photo_library_permission",
+              message: "Разрешите сохранение фото в Фото",
+              details: nil
+            ))
+          }
+          return
+        }
+        PHPhotoLibrary.shared().performChanges({
+          PHAssetChangeRequest.creationRequestForAsset(from: image)
+        }) { success, error in
+          DispatchQueue.main.async {
+            self.finishCamera(result: success ? true : FlutterError(
+              code: "save_failed",
+              message: error?.localizedDescription ?? "Не удалось сохранить фото",
+              details: nil
+            ))
+          }
+        }
+      }
+    } else {
+      finishCamera(result: FlutterError(code: "capture_failed", message: "Не удалось получить файл камеры", details: nil))
+    }
+  }
+
+  func imagePickerControllerDidCancel(_ picker: UIImagePickerController) {
+    picker.dismiss(animated: true) { [weak self] in self?.finishCamera(result: false) }
+  }
+
+  func imagePickerController(
+    _ picker: UIImagePickerController,
+    didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
+  ) {
+    picker.dismiss(animated: true) { [weak self] in self?.saveCapturedMedia(info: info) }
   }
 
   private static func concatError(_ message: String) -> NSError {

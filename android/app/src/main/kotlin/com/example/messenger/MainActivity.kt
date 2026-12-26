@@ -21,6 +21,7 @@ import java.nio.ByteBuffer
 class MainActivity : AudioServiceActivity() {
     private val channelName = "messenger/updater"
     private val videoToolsChannelName = "messenger/video_tools"
+    private val systemCameraChannelName = "messenger/system_camera"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +62,27 @@ class MainActivity : AudioServiceActivity() {
                     }
 
                     else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, systemCameraChannelName)
+            .setMethodCallHandler { call, result ->
+                if (call.method != "openSystemCamera") {
+                    result.notImplemented()
+                    return@setMethodCallHandler
+                }
+                try {
+                    val intent = Intent(Intent.ACTION_MAIN)
+                        .addCategory(Intent.CATEGORY_APP_CAMERA)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (intent.resolveActivity(packageManager) == null) {
+                        result.error("camera_unavailable", "Не найдено приложение камеры", null)
+                    } else {
+                        startActivity(intent)
+                        result.success(true)
+                    }
+                } catch (error: Exception) {
+                    result.error("camera_unavailable", error.message, null)
                 }
             }
 

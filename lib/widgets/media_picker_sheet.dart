@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../core/theme.dart';
@@ -23,14 +24,31 @@ class MediaPickerSheet extends StatefulWidget {
   State<MediaPickerSheet> createState() => _MediaPickerSheetState();
 }
 
-class _MediaPickerSheetState extends State<MediaPickerSheet> {
+class _MediaPickerSheetState extends State<MediaPickerSheet> with WidgetsBindingObserver {
   List<AssetEntity> _assets = [];
   final List<AssetEntity> _selected = [];
   bool _loading = true;
   bool _permissionDenied = false;
 
+  static const MethodChannel _cameraChannel = MethodChannel('messenger/system_camera');
+
   @override
-  void initState() { super.initState(); _loadAssets(); }
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _loadAssets();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _loadAssets();
+  }
 
   Future<void> _loadAssets() async {
     try {
@@ -46,19 +64,16 @@ class _MediaPickerSheetState extends State<MediaPickerSheet> {
     } catch (_) { if (mounted) setState(() => _loading = false); }
   }
 
-  Future<void> _openCameraChoice() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: AppTheme.surfaceCard(context),
-      builder: (context) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(leading: const Icon(Icons.photo_camera_outlined), title: const Text('Сделать фото'), onTap: () => Navigator.pop(context, 'image')),
-          ListTile(leading: const Icon(Icons.videocam_outlined), title: const Text('Снять видео'), onTap: () => Navigator.pop(context, 'video')),
-        ]),
-      ),
-    );
-    if (!mounted || choice == null) return;
-    Navigator.pop(context, choice == 'image' ? const MediaPickerResult.cameraImage() : const MediaPickerResult.cameraVideo());
+  Future<void> _openCamera() async {
+    try {
+      await _cameraChannel.invokeMethod<bool>('openSystemCamera');
+      if (mounted) await _loadAssets();
+    } on PlatformException catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message ?? 'Не удалось открыть камеру')),
+      );
+    }
   }
 
   void _toggle(AssetEntity asset) {
@@ -105,7 +120,7 @@ class _MediaPickerSheetState extends State<MediaPickerSheet> {
                         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 4, crossAxisSpacing: 4, mainAxisSpacing: 4),
                         itemCount: _assets.length + 1,
                         itemBuilder: (context, index) {
-                          if (index == 0) return _CameraTile(onTap: _openCameraChoice);
+                          if (index == 0) return _CameraTile(onTap: _openCamera);
                           final asset = _assets[index - 1];
                           final selectedIndex = _selected.indexOf(asset);
                           return GestureDetector(
