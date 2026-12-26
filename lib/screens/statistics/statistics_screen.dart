@@ -15,6 +15,7 @@ class StatisticsScreenState extends State<StatisticsScreen> {
   Map<String, dynamic>? _data;
   String? _error;
   bool _loading = true;
+  int _topUsersLimit = 5;
 
   @override
   void initState() {
@@ -94,9 +95,21 @@ class StatisticsScreenState extends State<StatisticsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
           children: [
-            Text('Топ пользователей', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            Text('Топ пользователей по количеству сообщений', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             _topUsers(users),
+            if (users.length > 3) ...[
+              const SizedBox(height: 8),
+              Center(
+                child: TextButton.icon(
+                  onPressed: () => setState(() {
+                    _topUsersLimit = _topUsersLimit == 10 ? 3 : 10;
+                  }),
+                  icon: Icon(_topUsersLimit == 10 ? Icons.expand_less_rounded : Icons.expand_more_rounded),
+                  label: Text(_topUsersLimit == 10 ? 'Свернуть до 3' : 'Показать до 10'),
+                ),
+              ),
+            ],
             const SizedBox(height: 24),
             Text('Мессенджер', style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
@@ -139,6 +152,7 @@ class StatisticsScreenState extends State<StatisticsScreen> {
   }
 
   Widget _topUsers(List<Map<String, dynamic>> users) {
+    final visibleUsers = users.take(_topUsersLimit).toList();
     if (users.isEmpty) {
       return Container(
         padding: const EdgeInsets.all(18),
@@ -149,9 +163,9 @@ class StatisticsScreenState extends State<StatisticsScreen> {
     return Container(
       decoration: BoxDecoration(color: AppTheme.surfaceCard(context), borderRadius: BorderRadius.circular(16)),
       child: Column(children: [
-        for (var i = 0; i < users.length; i++) ...[
+        for (var i = 0; i < visibleUsers.length; i++) ...[
           if (i > 0) Divider(height: 1, indent: 64, color: AppTheme.styleOf(context).divider),
-          _userTile(users[i], i + 1),
+          _userTile(visibleUsers[i], i + 1),
         ],
       ]),
     );
