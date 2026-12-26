@@ -10,6 +10,7 @@ import '../../core/utils.dart';
 import '../../models/saved_account.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import '../auth/auth_screen.dart';
 import 'chat_settings_screen.dart';

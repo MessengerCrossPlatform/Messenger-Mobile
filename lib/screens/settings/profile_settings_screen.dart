@@ -6,6 +6,7 @@ import '../../core/session.dart';
 import '../../core/theme.dart';
 import '../../core/utils.dart';
 import '../../models/user.dart';
+import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import 'edit_profile_screen.dart';
 
