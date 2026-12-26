@@ -1,7 +1,10 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 
 import '../core/media_playback.dart';
 import '../core/messenger_audio.dart';
+import 'voice_waveform.dart';
 
 class VoiceMessagePlayer extends StatelessWidget {
   final String url;
@@ -54,67 +57,105 @@ class VoiceMessagePlayer extends StatelessWidget {
               stream: audio.player.positionStream,
               initialData: active ? audio.player.position : Duration.zero,
               builder: (context, positionSnapshot) {
-                final position = active ? positionSnapshot.data ?? Duration.zero : Duration.zero;
+                final position = active
+                    ? positionSnapshot.data ?? Duration.zero
+                    : Duration.zero;
                 return StreamBuilder<Duration?>(
                   stream: audio.player.durationStream,
                   initialData: active ? audio.player.duration : null,
                   builder: (context, durationSnapshot) {
                     final total = active
-                        ? durationSnapshot.data ?? Duration(seconds: durationSeconds.clamp(0, 86400).toInt())
-                        : Duration(seconds: durationSeconds.clamp(0, 86400).toInt());
+                        ? durationSnapshot.data ??
+                            Duration(
+                              seconds: durationSeconds.clamp(0, 86400).toInt(),
+                            )
+                        : Duration(
+                            seconds: durationSeconds.clamp(0, 86400).toInt(),
+                          );
                     final progress = total.inMilliseconds > 0
-                        ? (position.inMilliseconds / total.inMilliseconds).clamp(0.0, 1.0).toDouble()
+                        ? (position.inMilliseconds / total.inMilliseconds)
+                            .clamp(0.0, 1.0)
+                            .toDouble()
                         : 0.0;
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 2),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Material(
-                              color: textColor.withValues(alpha: 0.12),
-                              shape: const CircleBorder(),
-                              child: InkWell(
-                                customBorder: const CircleBorder(),
-                                onTap: _toggle,
-                                child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, size: 26, color: textColor),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: LayoutBuilder(
-                              builder: (context, constraints) => GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTapDown: constraints.maxWidth > 0
-                                    ? (details) => _seek(total, details.localPosition.dx / constraints.maxWidth, active)
-                                    : null,
-                                child: SizedBox(
-                                  height: 24,
-                                  child: Center(
-                                    child: ClipRRect(
-                                      borderRadius: BorderRadius.circular(2),
-                                      child: LinearProgressIndicator(
-                                        value: progress,
-                                        minHeight: 3,
-                                        backgroundColor: secondaryColor.withValues(alpha: 0.28),
-                                        valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-                                      ),
+                    return FutureBuilder<List<double>>(
+                      future: VoiceWaveformCache.load(url),
+                      builder: (context, waveformSnapshot) {
+                        final waveform = waveformSnapshot.data;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(
+                                width: 40,
+                                height: 40,
+                                child: Material(
+                                  color: textColor.withValues(alpha: 0.12),
+                                  shape: const CircleBorder(),
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: _toggle,
+                                    child: Icon(
+                                      playing
+                                          ? Icons.pause_rounded
+                                          : Icons.play_arrow_rounded,
+                                      size: 26,
+                                      color: textColor,
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: LayoutBuilder(
+                                  builder: (context, constraints) =>
+                                      GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTapDown: constraints.maxWidth > 0
+                                            ? (details) => _seek(
+                                                  total,
+                                                  details.localPosition.dx /
+                                                      constraints.maxWidth,
+                                                  active,
+                                                )
+                                            : null,
+                                        child: SizedBox(
+                                          height: 30,
+                                          child: VoiceWaveformBars(
+                                            amplitudes: waveform == null ||
+                                                    waveform.isEmpty
+                                                ? List<double>.filled(48, 0.18)
+                                                : waveform,
+                                            progress: progress,
+                                            activeColor: accentColor,
+                                            inactiveColor:
+                                                secondaryColor.withValues(
+                                                  alpha: 0.42,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                _format(
+                                  playing || position > Duration.zero
+                                      ? position
+                                      : total,
+                                ),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: secondaryColor,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Text(
-                            _format(playing || position > Duration.zero ? position : total),
-                            style: TextStyle(fontSize: 11.5, color: secondaryColor, fontFeatures: const [FontFeature.tabularFigures()]),
-                          ),
-                        ],
-                      ),
+                        );
+                      },
                     );
                   },
                 );
