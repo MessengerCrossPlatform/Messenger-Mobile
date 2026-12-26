@@ -527,6 +527,7 @@ class MessageBubble extends StatelessWidget {
                           ),
                         ],
                       ],
+                    ),
                     );
                     if (isStandaloneVideoNote) return content;
                     return AnimatedContainer(
