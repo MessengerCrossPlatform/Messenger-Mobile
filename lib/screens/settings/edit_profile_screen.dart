@@ -22,7 +22,8 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   late final TextEditingController _username;
-  late final TextEditingController _nickname;
+  late final TextEditingController _firstName;
+  late final TextEditingController _lastName;
   late final TextEditingController _bio;
 
   DateTime? _birthDate;
@@ -35,7 +36,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   void initState() {
     super.initState();
     _username = TextEditingController(text: widget.user.usernameWithoutAt);
-    _nickname = TextEditingController(text: widget.user.nickname);
+    final nameParts = widget.user.nickname.trim().split(RegExp(r'\s+'));
+    _firstName = TextEditingController(
+      text: nameParts.isEmpty ? '' : nameParts.first,
+    );
+    _lastName = TextEditingController(
+      text: nameParts.length < 2 ? '' : nameParts.skip(1).join(' '),
+    );
     _bio = TextEditingController(text: widget.user.bio ?? '');
     _birthDate = widget.user.birthDate;
     _avatarUrl = widget.user.avatarUrl;
@@ -44,7 +51,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void dispose() {
     _username.dispose();
-    _nickname.dispose();
+    _firstName.dispose();
+    _lastName.dispose();
     _bio.dispose();
     super.dispose();
   }
@@ -101,6 +109,22 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     FocusScope.of(context).unfocus();
     if (_formKey.currentState?.validate() != true) return;
 
+    final fullName = [_firstName.text.trim(), _lastName.text.trim()]
+        .where((part) => part.isNotEmpty)
+        .join(' ');
+    if (fullName.isEmpty) {
+      setState(() => _error = 'Введите имя');
+      return;
+    }
+    if (fullName.contains('@')) {
+      setState(() => _error = 'Имя и фамилия не должны содержать символ @');
+      return;
+    }
+    if (fullName.length > 30) {
+      setState(() => _error = 'Имя и фамилия вместе не могут быть длиннее 30 символов');
+      return;
+    }
+
     final bio = _bio.text.trim();
     if (bio.length > 150) {
       setState(() => _error = 'О себе не может быть длиннее 150 символов');
@@ -118,7 +142,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     try {
       final updated = await api.updateMe({
         'username': _username.text.trim(),
-        'nickname': _nickname.text.trim(),
+        'nickname': fullName,
         'bio': bio,
         'birth_date': _birthDate == null ? null : _dateToApi(_birthDate!),
       });
@@ -162,9 +186,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 clipBehavior: Clip.none,
                 children: [
                   AppAvatar(
-                    name: _nickname.text.trim().isEmpty
+                    name: _firstName.text.trim().isEmpty
                         ? widget.user.nickname
-                        : _nickname.text.trim(),
+                        : _firstName.text.trim(),
                     imageUrl: api.mediaUrl(_avatarUrl),
                     size: 92,
                   ),
@@ -226,16 +250,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             Text('Имя', style: TextStyle(fontSize: 12.5, color: subtle)),
             const SizedBox(height: 6),
             TextFormField(
-              controller: _nickname,
+              controller: _firstName,
               enabled: !_saving,
               maxLength: 30,
               onChanged: (_) => setState(() {}),
               decoration: const InputDecoration(
-                hintText: 'Как вас называть',
+                hintText: 'Обязательное имя',
                 counterText: '',
                 prefixIcon: Icon(Icons.person_outline_rounded),
               ),
-              validator: (value) => validateNickname(value),
+              validator: (value) => value == null || value.trim().isEmpty
+                  ? 'Введите имя'
+                  : value.trim().contains('@')
+                      ? 'Имя не должно содержать символ @'
+                      : null,
+            ),
+            const SizedBox(height: 16),
+            Text('Фамилия (необязательно)', style: TextStyle(fontSize: 12.5, color: subtle)),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _lastName,
+              enabled: !_saving,
+              maxLength: 30,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'Фамилия',
+                counterText: '',
+                prefixIcon: Icon(Icons.badge_outlined),
+              ),
+              validator: (value) => value != null && value.trim().contains('@')
+                  ? 'Фамилия не должна содержать символ @'
+                  : null,
             ),
             const SizedBox(height: 16),
             Row(

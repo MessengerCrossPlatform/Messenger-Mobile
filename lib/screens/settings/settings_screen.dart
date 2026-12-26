@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 import '../../core/api_client.dart';
 import '../../core/push_service.dart';
@@ -9,7 +10,6 @@ import '../../core/utils.dart';
 import '../../models/saved_account.dart';
 import '../../models/user.dart';
 import '../../widgets/app_avatar.dart';
-import '../../widgets/empty_state.dart';
 import '../../widgets/thin_divider.dart';
 import '../auth/auth_screen.dart';
 import 'chat_settings_screen.dart';
@@ -17,7 +17,7 @@ import 'customization_screen.dart';
 import 'delete_account_screen.dart';
 import 'change_password_screen.dart';
 import 'design_settings_screen.dart';
-import 'edit_profile_screen.dart';
+import 'profile_settings_screen.dart';
 import '../profile/photo_viewer_screen.dart';
 import 'scale_settings_screen.dart';
 
@@ -32,6 +32,7 @@ class SettingsScreenState extends State<SettingsScreen> {
   User? _me;
   bool _loading = true;
   String? _error;
+  late final Future<PackageInfo> _packageInfo = PackageInfo.fromPlatform();
 
   Session get _session => context.read<Session>();
   ApiClient get _api => context.read<ApiClient>();
@@ -70,11 +71,18 @@ class SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  Future<void> _openEditProfile() async {
+  Future<void> _openProfile() async {
     final me = _me;
     if (me == null) return;
-    await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => EditProfileScreen(user: me)),
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ProfileSettingsScreen(
+          user: me,
+          onChangePassword: _changePassword,
+          onLogout: _logout,
+          onDeleteAccount: _deleteAccount,
+        ),
+      ),
     );
     if (!mounted) return;
     await refresh();
@@ -360,15 +368,6 @@ class SettingsScreenState extends State<SettingsScreen> {
                       style: TextStyle(fontSize: 11.5, color: subtle),
                     ),
                   ],
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: _loading ? null : _openEditProfile,
-                      icon: const Icon(Icons.edit_outlined, size: 18),
-                      label: const Text('Редактировать профиль'),
-                    ),
-                  ),
                 ],
               ),
             ),
@@ -377,41 +376,19 @@ class SettingsScreenState extends State<SettingsScreen> {
               const Center(child: CircularProgressIndicator()),
             ],
             const SizedBox(height: 22),
-            const _SectionTitle('Профиль'),
-            const SizedBox(height: 6),
             _SettingsCard(
-              child: Column(
-                children: [
-                  _ValueRow(
-                    icon: Icons.alternate_email_rounded,
-                    label: 'Имя пользователя',
-                    value: username.isEmpty
-                        ? 'Не указано'
-                        : '@${username.startsWith('@') ? username.substring(1) : username}',
-                  ),
-                  const ThinDivider(),
-                  _ValueRow(
-                    icon: Icons.person_outline_rounded,
-                    label: 'Имя',
-                    value: name.isEmpty ? 'Не указано' : name,
-                  ),
-                  const ThinDivider(),
-                  _ValueRow(
-                    icon: Icons.info_outline_rounded,
-                    label: 'О себе',
-                    value: (me?.bio?.trim().isNotEmpty ?? false)
-                        ? me!.bio!.trim()
-                        : 'Не указано',
-                  ),
-                  const ThinDivider(),
-                  _ValueRow(
-                    icon: Icons.cake_outlined,
-                    label: 'Дата рождения',
-                    value: me?.birthDate == null
-                        ? 'Не указана'
-                        : formatBirthDate(me!.birthDate!),
-                  ),
-                ],
+              child: ListTile(
+                leading: Icon(Icons.person_outline_rounded, color: scheme.primary),
+                title: const Text(
+                  'Профиль',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  'Личные данные и управление аккаунтом',
+                  style: TextStyle(fontSize: 12, color: subtle),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _loading ? null : _openProfile,
               ),
             ),
             const SizedBox(height: 22),
@@ -560,59 +537,14 @@ class SettingsScreenState extends State<SettingsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 22),
-            const _SectionTitle('Аккаунт'),
-            const SizedBox(height: 6),
-            _SettingsCard(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: const Icon(Icons.lock_reset_rounded),
-                    title: const Text(
-                      'Изменить пароль',
-                      style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                    ),
-                    onTap: _changePassword,
-                  ),
-                  const ThinDivider(),
-                  ListTile(
-                    leading: Icon(Icons.logout_rounded, color: scheme.error),
-                    title: Text(
-                      'Выйти из аккаунта',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.error,
-                      ),
-                    ),
-                    onTap: _logout,
-                  ),
-                  const ThinDivider(),
-                  ListTile(
-                    leading:
-                        Icon(Icons.delete_forever_rounded, color: scheme.error),
-                    title: Text(
-                      'Удалить аккаунт',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: scheme.error,
-                      ),
-                    ),
-                    subtitle: Text(
-                      'Безвозвратно удалит профиль и переписку',
-                      style: TextStyle(fontSize: 12, color: subtle),
-                    ),
-                    onTap: _deleteAccount,
-                  ),
-                ],
-              ),
-            ),
             const SizedBox(height: 26),
-            Center(
-              child: Text(
-                'Messenger для Android и iOS',
-                style: TextStyle(fontSize: 11.5, color: subtle),
+            FutureBuilder<PackageInfo>(
+              future: _packageInfo,
+              builder: (context, snapshot) => Center(
+                child: Text(
+                  'Messenger ${snapshot.data?.version ?? ''}',
+                  style: TextStyle(fontSize: 11.5, color: subtle),
+                ),
               ),
             ),
           ],
@@ -656,47 +588,3 @@ class _SettingsCard extends StatelessWidget {
   }
 }
 
-class _ValueRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _ValueRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final subtle = AppTheme.subtleText(context);
-    final empty = value == 'Не указано' || value == 'Не указана';
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-      child: Row(
-        children: [
-          Icon(icon, size: 20, color: scheme.primary),
-          const SizedBox(width: 13),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: TextStyle(fontSize: 12, color: subtle)),
-                const SizedBox(height: 2),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: empty ? subtle : null,
-                    fontStyle: empty ? FontStyle.italic : null,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
