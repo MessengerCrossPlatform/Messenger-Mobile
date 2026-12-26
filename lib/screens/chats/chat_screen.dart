@@ -961,10 +961,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     }
     _inputFocus.unfocus();
     final result = await Navigator.of(context).push<VideoNoteResult>(
-      MaterialPageRoute(
-        fullscreenDialog: true,
-        builder: (_) => const VideoNoteRecorderScreen(),
-      ),
+      VideoNoteRecorderScreen.overlayRoute(),
     );
     if (result == null || !mounted) return;
     await _sendVideoNote(result);
