@@ -118,6 +118,21 @@ class MessageBubble extends StatelessWidget {
         message.forwardedFromNickname != null &&
         message.forwardedFromNickname!.isNotEmpty;
 
+    // A standalone video note is rendered without the standard message bubble.
+    final isStandaloneVideoNote =
+        hasVideoNote &&
+        !hasImage &&
+        !hasAudio &&
+        !hasVideo &&
+        !hasMusic &&
+        (text == null || text.trim().isEmpty) &&
+        !showSender &&
+        !showQuote &&
+        !showForwarded &&
+        message.reactions.isEmpty &&
+        !isChannel &&
+        channelFooter == null;
+
     final quoteBackground = isMine
         ? Colors.black.withValues(alpha: 0.17)
         : (dark
@@ -158,45 +173,21 @@ class MessageBubble extends StatelessWidget {
                 onLongPress: onLongPress,
                 onTap: selectionMode ? onTap : null,
                 onDoubleTap: selectionMode ? null : onDoubleTap,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 140),
-                  decoration: BoxDecoration(
-                    color: bubbleColor,
-                    borderRadius: radius,
-                    border: selected
-                        ? Border.all(
-                            color: isMine ? textColor : scheme.primary,
-                            width: 2,
-                          )
-                        : (style.bubbleBorderWidth > 0
-                              ? Border.all(
-                                  color: style.bubbleBorder ?? style.divider,
-                                  width: style.bubbleBorderWidth,
-                                )
-                              : null),
-                    boxShadow: style.bubbleShadow.isNotEmpty
-                        ? style.bubbleShadow
-                        : (isMine
-                              ? null
-                              : [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: dark ? 0.16 : 0.05,
-                                    ),
-                                    blurRadius: 10,
-                                    offset: const Offset(0, 2),
-                                  ),
-                                ]),
-                  ),
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      hasImage ? 4 : 12,
-                      hasImage ? 4 : 8,
-                      hasImage ? 4 : 12,
-                      6,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                child: Builder(
+                  builder: (context) {
+                    final content = Padding(
+                      padding: isStandaloneVideoNote
+                          ? EdgeInsets.zero
+                          : EdgeInsets.fromLTRB(
+                              hasImage ? 4 : 12,
+                              hasImage ? 4 : 8,
+                              hasImage ? 4 : 12,
+                              6,
+                            ),
+                      child: Column(
+                      crossAxisAlignment: isStandaloneVideoNote
+                          ? CrossAxisAlignment.end
+                          : CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (showSender)
@@ -452,13 +443,16 @@ class MessageBubble extends StatelessWidget {
                           ),
                         Padding(
                           padding: EdgeInsets.fromLTRB(
-                            hasImage ? 8 : 0,
-                            hasImage ? 4 : 2,
-                            hasImage ? 8 : 0,
+                            isStandaloneVideoNote ? 0 : (hasImage ? 8 : 0),
+                            isStandaloneVideoNote ? 5 : (hasImage ? 4 : 2),
+                            isStandaloneVideoNote ? 0 : (hasImage ? 8 : 0),
                             0,
                           ),
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
+                            mainAxisAlignment: isStandaloneVideoNote
+                                ? MainAxisAlignment.end
+                                : MainAxisAlignment.start,
                             children: [
                               Text(
                                 formatTime(message.createdAt),
@@ -533,8 +527,41 @@ class MessageBubble extends StatelessWidget {
                           ),
                         ],
                       ],
-                    ),
-                  ),
+                    );
+                    if (isStandaloneVideoNote) return content;
+                    return AnimatedContainer(
+                      duration: const Duration(milliseconds: 140),
+                      decoration: BoxDecoration(
+                      color: bubbleColor,
+                      borderRadius: radius,
+                      border: selected
+                      ? Border.all(
+                      color: isMine ? textColor : scheme.primary,
+                      width: 2,
+                      )
+                      : (style.bubbleBorderWidth > 0
+                      ? Border.all(
+                      color: style.bubbleBorder ?? style.divider,
+                      width: style.bubbleBorderWidth,
+                      )
+                      : null),
+                      boxShadow: style.bubbleShadow.isNotEmpty
+                      ? style.bubbleShadow
+                      : (isMine
+                      ? null
+                      : [
+                      BoxShadow(
+                      color: Colors.black.withValues(
+                      alpha: dark ? 0.16 : 0.05,
+                      ),
+                      blurRadius: 10,
+                      offset: const Offset(0, 2),
+                      ),
+                      ]),
+                      ),
+                      child: content,
+                    );
+                  },
                 ),
               ),
             ),
