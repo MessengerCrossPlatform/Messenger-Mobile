@@ -10,6 +10,7 @@ import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import com.ryanheise.audioservice.AudioServiceActivity
@@ -72,8 +73,7 @@ class MainActivity : AudioServiceActivity() {
                     return@setMethodCallHandler
                 }
                 try {
-                    val intent = Intent(Intent.ACTION_MAIN)
-                        .addCategory(Intent.CATEGORY_APP_CAMERA)
+                    val intent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA)
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     if (intent.resolveActivity(packageManager) == null) {
                         result.error("camera_unavailable", "Не найдено приложение камеры", null)
@@ -252,7 +252,7 @@ class MainActivity : AudioServiceActivity() {
                             muxerInstance.writeSampleData(muxerTrack, buffer, info)
                         }
 
-                        val relativeLast = if (firstPts >= 0) lastPts - firstPts else 0L
+                        val relativeLast = if (lastPts >= firstPts && firstPts >= 0) lastPts - firstPts else 0L
                         val fallbackDelta = if (kind == 0) 33000L else 23000L
                         val observedDuration = if (lastPts >= firstPts && firstPts >= 0) {
                             relativeLast + if (lastDelta > 0) lastDelta else fallbackDelta
